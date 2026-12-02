@@ -666,6 +666,228 @@ function applyTheme() {
   const btn = document.getElementById('themeBtn');
   if (btn) btn.textContent = dark ? '☀️' : '🌙';
 }
+  function renderPharmacies() {
+  const list = document.getElementById('pharmaciesList');
+  if (!state.pharmacies.length) {
+    list.innerHTML = '<p style="color:var(--muted);font-size:0.85rem;text-align:center;padding:20px;">لا توجد صيدليات مسجلة بعد.' + (isAdmin() ? ' اضغط "+ إضافة" أعلاه.' : '') + '</p>';
+  } else {
+    list.innerHTML = state.pharmacies.map(p => `
+      <div class="item-row">
+        <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
+          <div>
+            <strong>${esc(p.name)}</strong>
+            ${p.duty === 'yes' ? '<span class="tag tag-amber" style="margin-right:4px;">⭐ مناوبة اليوم</span>' : ''}
+          </div>
+          ${isAdmin() ? `<div style="display:flex;gap:4px;">
+            <button class="btn btn-outline btn-sm" onclick="openPharmacyForm('${p.id}')">✏️</button>
+            <button class="btn btn-danger btn-sm" onclick="deletePharmacy('${p.id}')">🗑️</button>
+          </div>` : ''}
+        </div>
+        <div style="font-size:0.82rem;color:var(--muted);margin:4px 0;">📍 ${esc(p.location)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">
+          <span class="tag ${p.work?.includes('مفتوحة') ? 'tag-green' : p.work?.includes('استراحة') ? 'tag-amber' : 'tag-red'}">${esc(p.work)}</span>
+          ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn btn-outline btn-sm" style="text-decoration:none;">📞 ${esc(p.phone)}</a>` : ''}
+        </div>
+        <div class="ts-chip">🕒 ${esc(p.updatedAt || '—')}</div>
+      </div>
+    `).join('');
+  }
+
+  if (isPharmacy()) {
+    const my = state.pharmacies.find(p => p.id === myPharmacyId());
+    const box = document.getElementById('myPharmacyInfo');
+    if (my) {
+      box.innerHTML = `
+        <div class="alert alert-info">صيدليتك: <b>${esc(my.name)}</b></div>
+        <label>حالة العمل:</label>
+        <select id="myWorkStatus">
+          <option ${my.work==='مفتوحة الآن'?'selected':''}>مفتوحة الآن</option>
+          <option ${my.work==='استراحة / دوام جزئي'?'selected':''}>استراحة / دوام جزئي</option>
+          <option ${my.work==='مغلقة'?'selected':''}>مغلقة</option>
+        </select>
+        <label>المناوبة:</label>
+        <select id="myDutyStatus">
+          <option value="yes" ${my.duty==='yes'?'selected':''}>⭐ مناوبة اليوم</option>
+          <option value="no" ${my.duty==='no'?'selected':''}>دوام اعتيادي</option>
+        </select>
+        <button class="btn btn-primary" onclick="saveMyPharmacyStatus()">حفظ التحديث</button>
+      `;
+    } else {
+      box.innerHTML = '<div class="alert alert-warn">لم يتم ربط حسابك بصيدلية بعد. راجع المدير.</div>';
+    }
+  }
+}
+
+function openPharmacyForm(id) {
+  if (!isAdmin()) return;
+  const p = id ? state.pharmacies.find(x => x.id === id) : null;
+  const overlay = openModal(`
+    <h3>${p ? '✏️ تعديل صيدلية' : '➕ إضافة صيدلية'}</h3>
+    <label>الاسم:</label><input id="pfName" value="${p ? esc(p.name) : ''}">
+    <label>الموقع:</label><input id="pfLoc" value="${p ? esc(p.location) : ''}">
+    <label>رقم الهاتف:</label><input id="pfPhone" type="tel" maxlength="10" value="${p ? esc(p.phone) : ''}">
+    <label>حالة العمل:</label>
+    <select id="pfWork">
+      <option ${p?.work==='مفتوحة الآن'?'selected':''}>مفتوحة الآن</option>
+      <option ${p?.work==='استراحة / دوام جزئي'?'selected':''}>استراحة / دوام جزئي</option>
+      <option ${p?.work==='مغلقة'?'selected':''}>مغلقة</option>
+    </select>
+    <label>المناوبة:</label>
+    <select id="pfDuty">
+      <option value="no" ${p?.duty==='no'?'selected':''}>اعتيادي</option>
+      <option value="yes" ${p?.duty==='yes'?'selected':''}>مناوبة اليوم</option>
+    </select>
+    <div class="grid-2" style="margin-top:10px;">
+      <button class="btn btn-outline" onclick="this.closest('.modal-overlay').remove()">إلغاء</button>
+      <button class="btn btn-primary" id="pfSave">${p ? 'حفظ' : 'إضافة'}</button>
+    </div>
+  `);
+  overlay.querySelector('#pfSave').onclick = async () => {
+    const name = overlay.querySelector('#pfName').value.trim();
+    const loc = overlay.querySelector('#pfLoc').value.trim();
+    const phone = overlay.querySelector('#pfPhone').value.trim();
+    if (!name || !loc) return showToast('الاسم والموقع مطلوبان', 'error');
+    if (phone && !isValidPhone(phone)) return showToast('الهاتف غير صحيح', 'error');
+    const data = {
+      name, location: loc, phone,
+      work: overlay.querySelector('#pfWork').value,
+      duty: overlay.querySelector('#pfDuty').value,
+      updatedAt: nowStr()
+    };
+    if (p) {
+      Object.assign(p, data);
+      logAction('تعديل صيدلية: ' + name);
+    } else {
+      state.pharmacies.push({ id: uid('ph'), ...data, createdAt: nowStr() });
+      logAction('إضافة صيدلية جديدة: ' + name);
+    }
+    await saveState();
+    overlay.remove();
+    renderAll();
+    showToast('تم الحفظ', 'success');
+  };
+}
+
+async function deletePharmacy(id) {
+  if (!isAdmin()) return;
+  const p = state.pharmacies.find(x => x.id === id);
+  if (!p) return;
+  if (!await confirmDialog(`حذف صيدلية "${p.name}" نهائياً؟`)) return;
+  state.users.forEach(u => { if (u.pharmacyId === id) { u.active = false; u.pharmacyId = null; }});
+  state.pharmacies = state.pharmacies.filter(x => x.id !== id);
+  logAction('حذف صيدلية: ' + p.name);
+  await saveState();
+  renderAll();
+  showToast('تم الحذف', 'success');
+}
+
+async function saveMyPharmacyStatus() {
+  const my = state.pharmacies.find(p => p.id === myPharmacyId());
+  if (!my) return;
+  my.work = document.getElementById('myWorkStatus').value;
+  my.duty = document.getElementById('myDutyStatus').value;
+  my.updatedAt = nowStr();
+  logAction('تحديث حالة صيدلية: ' + my.name);
+  await saveState();
+  renderAll();
+  showToast('تم التحديث', 'success');
+}
+
+function expiryInfo(exp) {
+  if (!exp) return { text: 'بدون تاريخ', cls: 'tag-gray' };
+  const [y,m] = exp.split('-').map(Number);
+  const expDate = new Date(y, m, 1);
+  const days = Math.floor((expDate - new Date()) / 86400000);
+  if (days < 0) return { text: '⛔ منتهي', cls: 'tag-red', expired: true };
+  if (days < 30) return { text: `⚠️ ينتهي خلال ${days} يوم`, cls: 'tag-amber' };
+  return { text: '✅ سليم', cls: 'tag-green' };
+}
+
+function stockTag(qty) {
+  if (qty <= 0) return '<span class="tag tag-red">🔴 نفد</span>';
+  if (qty <= 3) return '<span class="tag tag-amber">📉 كمية منخفضة</span>';
+  return `<span class="tag tag-green">${qty} متوفر</span>`;
+}
+
+function renderMedicines() {
+  const q = (document.getElementById('medSearch')?.value || '').trim();
+  const approved = state.medicines.filter(m => m.status === 'approved' && (!q || m.name.includes(q)));
+  const list = document.getElementById('medicinesList');
+  if (!approved.length) {
+    list.innerHTML = '<p style="color:var(--muted);font-size:0.85rem;text-align:center;padding:20px;">لا توجد أدوية متوفرة.</p>';
+  } else {
+    list.innerHTML = approved.map(m => {
+      const ex = expiryInfo(m.exp);
+      const chronicShare = Math.round(m.qty * 0.65);
+      const publicShare = m.qty - chronicShare;
+      return `
+        <div class="item-row" style="${ex.expired ? 'opacity:0.5;' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:start;gap:6px;">
+            <strong>${esc(m.name)}</strong>
+            <div style="display:flex;gap:4px;">
+              ${stockTag(m.qty)}
+              ${isAdmin() ? `<button class="btn btn-outline btn-sm" onclick="openMedicineForm('${m.id}')">✏️</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteMedicine('${m.id}')">🗑️</button>` : ''}
+            </div>
+          </div>
+          <div style="font-size:0.78rem;color:var(--muted);margin:4px 0;">
+            📍 ${esc(m.place)} <span class="tag ${ex.cls}" style="margin-right:6px;">${ex.text}</span>
+          </div>
+          <div style="font-size:0.76rem;color:var(--primary-dark);">
+            حصة 65%: <b>${chronicShare}</b> | 35%: <b>${publicShare}</b>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  const avail = approved.filter(m => !expiryInfo(m.exp).expired && m.qty > 0);
+  const reqSel = document.getElementById('reqMedSelect');
+  reqSel.innerHTML = avail.length
+    ? avail.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')
+    : '<option value="">لا توجد أدوية متوفرة</option>';
+}
+
+function openMedicineForm(id) {
+  if (!isAdmin()) return;
+  const m = id ? state.medicines.find(x => x.id === id) : null;
+  const overlay = openModal(`
+    <h3>${m ? '✏️ تعديل دواء' : '➕ إضافة دواء'}</h3>
+    <label>اسم الدواء:</label><input id="mfName" value="${m ? esc(m.name) : ''}">
+    <label>الكمية:</label><input id="mfQty" type="number" min="0" value="${m?.qty ?? 1}">
+    <label>تاريخ الصلاحية (YYYY-MM):</label><input id="mfExp" type="month" value="${m?.exp || ''}">
+    <label>مكان التواجد:</label><input id="mfPlace" value="${m ? esc(m.place) : 'في متناول إدارة الصندوق'}">
+    <div class="grid-2" style="margin-top:10px;">
+      <button class="btn btn-outline" onclick="this.closest('.modal-overlay').remove()">إلغاء</button>
+      <button class="btn btn-primary" id="mfSave">${m ? 'حفظ' : 'إضافة'}</button>
+    </div>
+  `);
+  overlay.querySelector('#mfSave').onclick = async () => {
+    const name = overlay.querySelector('#mfName').value.trim();
+    const qty = parseInt(overlay.querySelector('#mfQty').value) || 0;
+    const exp = overlay.querySelector('#mfExp').value;
+    const place = overlay.querySelector('#mfPlace').value.trim();
+    if (!name) return showToast('اسم الدواء مطلوب', 'error');
+    const data = { name, qty, exp, place, status: 'approved', updatedAt: nowStr() };
+    if (m) { Object.assign(m, data); logAction('تعديل دواء: ' + name); }
+    else { state.medicines.push({ id: uid('med'), ...data, createdAt: nowStr() }); logAction('إضافة دواء: ' + name); }
+    await saveState();
+    overlay.remove();
+    renderAll();
+    showToast('تم الحفظ', 'success');
+  };
+}
+
+async function deleteMedicine(id) {
+  if (!isAdmin()) return;
+  const m = state.medicines.find(x => x.id === id);
+  if (!m || !await confirmDialog(`حذف "${m.name}" نهائياً؟`)) return;
+  state.medicines = state.medicines.filter(x => x.id !== id);
+  logAction('حذف دواء: ' + m.name);
+  await saveState();
+  renderAll();
+  showToast('تم الحذف', 'success');
+  }
+  
 
 async function toggleTheme() {
   const cur = state.settings.darkMode || 'auto';
