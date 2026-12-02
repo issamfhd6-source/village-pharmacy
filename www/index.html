@@ -666,6 +666,14 @@ function applyTheme() {
   const btn = document.getElementById('themeBtn');
   if (btn) btn.textContent = dark ? '☀️' : '🌙';
 }
+  async function toggleTheme() {
+  const cur = state.settings.darkMode || 'auto';
+  state.settings.darkMode = cur === 'on' ? 'off' : cur === 'off' ? 'auto' : 'on';
+  await saveState();
+  applyTheme();
+  showToast('الوضع: ' + ({on:'ليلي',off:'نهاري',auto:'تلقائي'}[state.settings.darkMode]), 'info', 1800);
+  }
+  
   function renderPharmacies() {
   const list = document.getElementById('pharmaciesList');
   if (!state.pharmacies.length) {
@@ -1439,11 +1447,3 @@ function renderAll() {
 </body>
 </html> 
 
-async function toggleTheme() {
-  const cur = state.settings.darkMode || 'auto';
-  state.settings.darkMode = cur === 'on' ? 'off' : cur === 'off' ? 'auto' : 'on';
-  await saveState();
-  applyTheme();
-  showToast('الوضع: ' + ({on:'ليلي',off:'نهاري',auto:'تلقائي'}[state.settings.darkMode]), 'info', 1800);
-  }
-  
