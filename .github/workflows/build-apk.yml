@@ -29,6 +29,10 @@ jobs:
 
       - name: إعداد أدوات أندرويد SDK
         uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          build-tools: 34.0.0
+          cmdline-tools: 11.0
 
       - name: تخزين مؤقت لـ Gradle لتسريع البناء
         uses: actions/cache@v4
