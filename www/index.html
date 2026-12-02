@@ -368,4 +368,140 @@ body.dark .wa-msg.out { color: #e9edef; }
     <div id="activityLogList" style="max-height:250px;overflow-y:auto;"></div>
   </div>
         </div>
-        
+      <div id="tab-profile" class="tab-section hidden">
+      <div class="card">
+        <h2>👤 حسابي</h2>
+        <div id="profileInfo"></div>
+      </div>
+      <div class="card">
+        <h3>⚙️ الإعدادات</h3>
+        <button class="btn btn-outline" onclick="toggleTheme()">🌓 تبديل الوضع الليلي</button>
+        <button class="btn btn-danger" onclick="logout()">🚪 تسجيل الخروج</button>
+      </div>
+    </div>
+  </div>
+
+  <nav id="bottomNav" class="nav-bar">
+    <button class="nav-item active" data-tab="pharmacies" onclick="switchTab('pharmacies', this)">🏥<span>الصيدليات</span></button>
+    <button class="nav-item" data-tab="charity" onclick="switchTab('charity', this)">💊<span>الصندوق</span></button>
+    <button class="nav-item" data-tab="donate" onclick="switchTab('donate', this)">💰<span>التبرع</span></button>
+    <button class="nav-item hidden" data-tab="chat" id="navChat" onclick="switchTab('chat', this)">💬<span>المراسلة</span></button>
+    <button class="nav-item hidden" data-tab="admin" id="navAdmin" onclick="switchTab('admin', this)">⚙️<span>الإدارة</span></button>
+    <button class="nav-item" data-tab="profile" onclick="switchTab('profile', this)">👤<span>حسابي</span></button>
+  </nav>
+</div>
+
+<div id="modalHost"></div>
+
+<script>
+'use strict';
+const STORE_KEY = 'village_app_v2';
+let memStore = {};
+
+async function storeGet(key, def) {
+  try {
+    if (window.Capacitor?.Plugins?.Preferences) {
+      const r = await window.Capacitor.Plugins.Preferences.get({ key });
+      return r.value ? JSON.parse(r.value) : def;
+    }
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : def;
+  } catch { return memStore[key] ? JSON.parse(memStore[key]) : def; }
+}
+
+async function storeSet(key, val) {
+  const s = JSON.stringify(val);
+  memStore[key] = s;
+  try {
+    if (window.Capacitor?.Plugins?.Preferences) {
+      await window.Capacitor.Plugins.Preferences.set({ key, value: s });
+    } else {
+      localStorage.setItem(key, s);
+    }
+  } catch(e) { console.warn('Store set failed', e); }
+}
+
+let state = null;
+let session = null;
+
+function emptyState() {
+  return {
+    users: [],
+    pharmacies: [],
+    medicines: [],
+    requests: [],
+    chronic: [],
+    finance: { code: '', note: '', logs: [] },
+    chats: {},
+    activityLogs: [],
+    settings: { darkMode: 'auto' },
+    _schema: 2
+  };
+}
+
+async function saveState() { await storeSet(STORE_KEY, state); }
+
+function uid(p) { return (p||'id') + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+function nowStr() {
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} | ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function todayStr() {
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+
+function esc(s) { return String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isValidPhone(p) { return /^09\d{8}$/.test(p); }
+
+async function hashPin(pin, salt = 'village-salt-v2') {
+  const enc = new TextEncoder().encode(pin + '::' + salt);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+function showToast(msg, type = 'info', duration = 3200) {
+  const t = document.createElement('div');
+  t.className = 'toast toast-' + type;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 350); }, duration);
+}
+
+function confirmDialog(message, title = 'تأكيد') {
+  return new Promise(res => {
+    const host = document.getElementById('modalHost');
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+      <div class="modal-box">
+        <h3>${esc(title)}</h3>
+        <p style="line-height:1.6;">${esc(message)}</p>
+        <div class="grid-2" style="margin-top:12px;">
+          <button class="btn btn-outline" id="mdlCancel">إلغاء</button>
+          <button class="btn btn-danger" id="mdlOk">تأكيد</button>
+        </div>
+      </div>`;
+    host.appendChild(overlay);
+    const close = (val) => { overlay.remove(); res(val); };
+    overlay.querySelector('#mdlOk').onclick = () => close(true);
+    overlay.querySelector('#mdlCancel').onclick = () => close(false);
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(false); });
+  });
+}
+
+function openModal(html) {
+  const host = document.getElementById('modalHost');
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal-box">${html}</div>`;
+  host.appendChild(overlay);
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  return overlay;
+}
+  
