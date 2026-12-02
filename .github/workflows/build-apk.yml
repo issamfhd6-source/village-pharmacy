@@ -30,12 +30,12 @@ jobs:
       - name: إعداد أدوات أندرويد SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '16.0'
+          cmdline-tools-version: 'latest'
           accept-android-sdk-licenses: true
 
       - name: قبول جميع تراخيص حزم أندرويد تلقائياً
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: تخزين مؤقت لـ Gradle لتسريع البناء
         uses: actions/cache@v4
