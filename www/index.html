@@ -187,3 +187,78 @@ body.dark .wa-msg.out { color: #e9edef; }
     </div>
   </div>
 </div>
+  <div id="loginScreen" class="screen hidden">
+  <div class="auth-card">
+    <div class="card">
+      <h2 style="text-align:center;">🔐 تسجيل الدخول</h2>
+      <label>رقم الموبايل:</label>
+      <input id="loginPhone" type="tel" maxlength="10" inputmode="numeric" placeholder="09xxxxxxxx">
+      <label>الرمز السري:</label>
+      <input id="loginPin" type="password" placeholder="••••" onkeydown="if(event.key==='Enter') doLogin()">
+      <div id="loginError" class="alert alert-danger hidden"></div>
+      <button class="btn btn-primary" onclick="doLogin()">دخول</button>
+      <button class="btn btn-outline btn-sm" onclick="showForgot()" style="width:100%;">نسيت الرمز السري؟</button>
+    </div>
+    <div class="card">
+      <p style="font-size:0.85rem;color:var(--muted);margin:0 0 8px;">للمرضى والزوار — يمكنكم تصفح الصيدليات وطلب الدواء والتبرع دون حساب.</p>
+      <button class="btn btn-secondary" onclick="enterGuest()">👤 دخول كضيف</button>
+    </div>
+  </div>
+</div>
+
+<div id="appMain" class="hidden">
+  <header>
+    <h1>🏥 صيدليات القرية</h1>
+    <div class="header-actions">
+      <button class="icon-btn" onclick="toggleTheme()" title="الوضع الليلي" id="themeBtn">🌙</button>
+      <button class="icon-btn" onclick="logout()" title="خروج">🚪</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="tab-pharmacies" class="tab-section">
+      <div class="card">
+        <div class="section-header">
+          <h2 style="margin:0;">🏥 الصيدليات</h2>
+          <button id="addPharmBtn" class="btn btn-primary btn-sm hidden" onclick="openPharmacyForm()">+ إضافة</button>
+        </div>
+        <div id="pharmaciesList"></div>
+      </div>
+      <div id="pharmacyManageCard" class="card hidden">
+        <h3>⚙️ إدارة صيدليتي</h3>
+        <div id="myPharmacyInfo"></div>
+      </div>
+    </div>
+
+    <div id="tab-charity" class="tab-section hidden">
+      <div class="card">
+        <div class="section-header">
+          <h2 style="margin:0;">💊 الصندوق الخيري</h2>
+          <button id="addMedBtn" class="btn btn-primary btn-sm hidden" onclick="openMedicineForm()">+ إضافة</button>
+        </div>
+        <div class="alert alert-info">تُخصَّص <b>65%</b> لأصحاب الوصفات الدائمة (3 أشهر) حسب الأولوية، و<b>35%</b> لبقية الحالات.</div>
+        <input type="text" id="medSearch" placeholder="🔍 ابحث عن دواء..." oninput="renderMedicines()">
+        <div id="medicinesList"></div>
+      </div>
+      <div id="patientRequestCard" class="card">
+        <h3>📋 طلب دواء من الصندوق</h3>
+        <label>الدواء المطلوب:</label>
+        <select id="reqMedSelect"></select>
+        <label>اسم المستلم:</label>
+        <input id="reqName" placeholder="الاسم الكامل">
+        <label>رقم الموبايل:</label>
+        <input id="reqPhone" type="tel" maxlength="10" inputmode="numeric" placeholder="09xxxxxxxx">
+        <label>نوع الإثبات:</label>
+        <select id="reqProofType">
+          <option>وصفة طبية</option>
+          <option>تقرير طبي</option>
+          <option>بطاقة علاج مزمن</option>
+          <option>بدون مرفق (طلب استثناء)</option>
+        </select>
+        <label>📎 صورة الوصفة (اختياري):</label>
+        <input type="file" accept="image/*" capture="environment" id="reqProofImg" onchange="handleProofImage(event)">
+        <label>ملاحظات:</label>
+        <textarea id="reqNote" rows="2" placeholder="تفاصيل الحالة..."></textarea>
+        <button class="btn btn-primary" onclick="submitMedRequest()">إرسال الطلب</button>
+      </div>
+    </div>
