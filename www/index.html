@@ -504,4 +504,174 @@ function openModal(html) {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
   return overlay;
 }
+function logAction(actionText) {
+  const actor = session?.user?.name || (session?.role === 'guest' ? 'ضيف' : 'النظام');
+  state.activityLogs.unshift({ id: uid('log'), actor, action: actionText, timestamp: nowStr() });
+  if (state.activityLogs.length > 200) state.activityLogs.length = 200;
+}
+
+function currentUser() {
+  if (!session?.userId) return null;
+  return state.users.find(u => u.id === session.userId && u.active);
+}
+function isAdmin() { return currentUser()?.role === 'admin'; }
+function isSupervisor() { return currentUser()?.role === 'supervisor'; }
+function isAssistant() { return currentUser()?.role === 'assistant'; }
+function isStaff() { return ['admin','supervisor','assistant'].includes(currentUser()?.role); }
+function isPharmacy() { return currentUser()?.role === 'pharmacy'; }
+function myPharmacyId() { return currentUser()?.pharmacyId; }
+
+async function doSetup() {
+  const name = document.getElementById('setupName').value.trim();
+  const phone = document.getElementById('setupPhone').value.trim();
+  const pin = document.getElementById('setupPin').value.trim();
+  const pin2 = document.getElementById('setupPin2').value.trim();
+  const q = document.getElementById('setupQ').value.trim();
+  const a = document.getElementById('setupA').value.trim();
+
+  if (!name || name.length < 2) return showToast('ادخل اسماً صحيحاً', 'error');
+  if (!isValidPhone(phone)) return showToast('رقم الموبايل غير صحيح (10 أرقام تبدأ بـ 09)', 'error');
+  if (pin.length < 4) return showToast('الرمز السري 4 أرقام على الأقل', 'error');
+  if (pin !== pin2) return showToast('الرموز غير متطابقة', 'error');
+  if (!q || !a) return showToast('سؤال الأمان وإجابته مطلوبان', 'error');
+
+  const pinHash = await hashPin(pin);
+  const aHash = await hashPin(a.toLowerCase());
+
+  const admin = {
+    id: uid('u'), name, phone, role: 'admin',
+    pinHash, securityQ: q, securityAHash: aHash,
+    active: true, createdAt: nowStr(), updatedAt: nowStr()
+  };
+  state.users.push(admin);
+  logAction('إنشاء حساب المدير العام: ' + name);
+  await saveState();
+  session = { userId: admin.id, expiresAt: Date.now() + 30*24*60*60*1000 };
+  await storeSet('session', session);
+  showToast('تم إنشاء حساب المدير بنجاح!', 'success');
+  enterApp();
+}
+
+async function doLogin() {
+  const phone = document.getElementById('loginPhone').value.trim();
+  const pin = document.getElementById('loginPin').value.trim();
+  const err = document.getElementById('loginError');
+  err.classList.add('hidden');
+
+  if (!isValidPhone(phone)) {
+    err.textContent = '⚠️ رقم الموبايل غير صحيح (10 أرقام تبدأ بـ 09)';
+    err.classList.remove('hidden'); return;
+  }
+  const user = state.users.find(u => u.phone === phone);
+  if (!user) {
+    err.textContent = '❌ لا يوجد حساب بهذا الرقم';
+    err.classList.remove('hidden'); return;
+  }
+  if (!user.active) {
+    err.textContent = '⛔ هذا الحساب موقوف، راجع المدير';
+    err.classList.remove('hidden'); return;
+  }
+  const h = await hashPin(pin);
+  if (h !== user.pinHash) {
+    err.textContent = '❌ الرمز السري غير صحيح';
+    err.classList.remove('hidden'); return;
+  }
+  session = { userId: user.id, expiresAt: Date.now() + 30*24*60*60*1000 };
+  await storeSet('session', session);
+  user.lastLogin = nowStr();
+  logAction('تسجيل دخول: ' + user.name + ' (' + user.role + ')');
+  await saveState();
+  document.getElementById('loginPhone').value = '';
+  document.getElementById('loginPin').value = '';
+  showToast('مرحباً ' + user.name, 'success');
+  enterApp();
+}
+
+async function showForgot() {
+  const phone = document.getElementById('loginPhone').value.trim();
+  if (!isValidPhone(phone)) return showToast('أدخل رقم الموبايل أولاً', 'warning');
+  const user = state.users.find(u => u.phone === phone);
+  if (!user) return showToast('لا يوجد حساب بهذا الرقم', 'error');
+  const ans = prompt(`سؤال الأمان:\n${user.securityQ}`);
+  if (ans === null) return;
+  const h = await hashPin(ans.trim().toLowerCase());
+  if (h !== user.securityAHash) return showToast('الإجابة غير صحيحة', 'error');
+  const newPin = prompt('أدخل الرمز السري الجديد (4+ أرقام):');
+  if (!newPin || newPin.length < 4) return showToast('الرمز قصير جداً', 'error');
+  user.pinHash = await hashPin(newPin);
+  user.updatedAt = nowStr();
+  logAction('إعادة تعيين رمز ' + user.name);
+  await saveState();
+  showToast('تم تغيير الرمز، يمكنك الدخول الآن', 'success');
+}
+
+function enterGuest() {
+  session = { guest: true, expiresAt: Date.now() + 12*60*60*1000 };
+  enterApp();
+}
+
+async function logout() {
+  if (!await confirmDialog('هل تريد تسجيل الخروج؟')) return;
+  logAction('تسجيل خروج');
+  await saveState();
+  session = null;
+  await storeSet('session', null);
+  showScreen('loginScreen');
+}
+
+function showScreen(id) {
+  ['setupScreen','loginScreen','appMain'].forEach(s => document.getElementById(s).classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function enterApp() {
+  showScreen('appMain');
+  applyTheme();
+  configureNav();
+  renderAll();
+  const firstTab = isStaff() ? 'admin' : 'pharmacies';
+  const btn = document.querySelector(`.nav-item[data-tab="${firstTab}"]`);
+  switchTab(firstTab, btn);
+}
+
+function configureNav() {
+  const chat = isAdmin() || isPharmacy();
+  const admin = isStaff();
+  document.getElementById('navChat').classList.toggle('hidden', !chat);
+  document.getElementById('navAdmin').classList.toggle('hidden', !admin);
+  document.getElementById('addPharmBtn').classList.toggle('hidden', !isAdmin());
+  document.getElementById('addMedBtn').classList.toggle('hidden', !isAdmin());
+  document.getElementById('addChronicBtn').classList.toggle('hidden', !isAdmin());
+  document.getElementById('adminUsersCard').classList.toggle('hidden', !isAdmin());
+  document.getElementById('adminFinanceCard').classList.toggle('hidden', !isAdmin());
+  document.getElementById('adminBackupCard').classList.toggle('hidden', !isAdmin());
+  document.getElementById('pharmacyManageCard').classList.toggle('hidden', !isPharmacy());
+  const canDonateDrug = !isStaff() && !isPharmacy();
+  document.getElementById('drugDonateCard').classList.toggle('hidden', !canDonateDrug);
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+  const tab = document.getElementById('tab-' + name);
+  if (tab) tab.classList.remove('hidden');
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+
+function applyTheme() {
+  const mode = state?.settings?.darkMode || 'auto';
+  const sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = mode === 'on' || (mode === 'auto' && sysDark);
+  document.body.classList.toggle('dark', dark);
+  const btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = dark ? '☀️' : '🌙';
+}
+
+async function toggleTheme() {
+  const cur = state.settings.darkMode || 'auto';
+  state.settings.darkMode = cur === 'on' ? 'off' : cur === 'off' ? 'auto' : 'on';
+  await saveState();
+  applyTheme();
+  showToast('الوضع: ' + ({on:'ليلي',off:'نهاري',auto:'تلقائي'}[state.settings.darkMode]), 'info', 1800);
+  }
   
