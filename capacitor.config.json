@@ -1,1 +1,9 @@
+{
+  "appId": "com.village.pharmacy",
+  "appName": "صيدليات القرية",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
 
