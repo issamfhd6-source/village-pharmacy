@@ -887,6 +887,225 @@ async function deleteMedicine(id) {
   renderAll();
   showToast('تم الحذف', 'success');
   }
+ let proofImageData = null;
+function handleProofImage(e) {
+  const f = e.target.files[0];
+  if (!f) { proofImageData = null; return; }
+  if (f.size > 5*1024*1024) return showToast('الصورة كبيرة (5MB max)', 'error');
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxW = 800;
+      const scale = Math.min(1, maxW / img.width);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      proofImageData = canvas.toDataURL('image/jpeg', 0.7);
+      if (proofImageData.length > 700*1024) {
+        showToast('الصورة كبيرة بعد الضغط، جرب صورة أصغر', 'error');
+        proofImageData = null;
+      } else showToast('تم تحميل الصورة', 'success', 1500);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+}
+
+async function submitMedRequest() {
+  const medId = document.getElementById('reqMedSelect').value;
+  const name = document.getElementById('reqName').value.trim();
+  const phone = document.getElementById('reqPhone').value.trim();
+  const proof = document.getElementById('reqProofType').value;
+  const note = document.getElementById('reqNote').value.trim();
+  if (!medId) return showToast('لا توجد أدوية متوفرة للطلب', 'error');
+  if (!name) return showToast('ادخل اسم المستلم', 'error');
+  if (!isValidPhone(phone)) return showToast('رقم الهاتف غير صحيح', 'error');
+  const existing = state.requests.find(r =>
+    r.phone === phone && r.medId === medId &&
+    (new Date() - new Date(r.createdAt.replace(' | ', 'T'))) < 24*60*60*1000 &&
+    r.status === 'بانتظار المراجعة'
+  );
+  if (existing) return showToast('لديك طلب مماثل قيد المراجعة', 'warning');
+  const med = state.medicines.find(m => m.id === medId);
+  state.requests.push({
+    id: uid('req'), medId, medName: med?.name || '', name, phone, proof, note,
+    proofImage: proofImageData, status: 'بانتظار المراجعة',
+    createdAt: nowStr(), updatedAt: nowStr()
+  });
+  logAction(`طلب دواء (${med?.name}) للمستلم: ${name}`);
+  await saveState();
+  document.getElementById('reqName').value = '';
+  document.getElementById('reqPhone').value = '';
+  document.getElementById('reqNote').value = '';
+  document.getElementById('reqProofImg').value = '';
+  proofImageData = null;
+  showToast('تم إرسال طلبك', 'success');
+}
+
+async function submitDrugDonation() {
+  const name = document.getElementById('donName').value.trim();
+  const qty = parseInt(document.getElementById('donQty').value) || 1;
+  const exp = document.getElementById('donExp').value;
+  const place = document.getElementById('donPlace').value;
+  if (!name) return showToast('اسم الدواء مطلوب', 'error');
+  state.medicines.push({
+    id: uid('med'), name, qty, exp, place, status: 'pending',
+    createdAt: nowStr(), updatedAt: nowStr()
+  });
+  logAction('تبرع بدواء: ' + name + ' (' + qty + ')');
+  await saveState();
+  document.getElementById('donName').value = '';
+  document.getElementById('donQty').value = 1;
+  showToast('💚 شكراً لتبرعك! سيُراجع من الإدارة', 'success');
+  renderAll();
+}
+
+function renderAdmin() {
+  const totalMeds = state.medicines.filter(m => m.status === 'approved').reduce((s,m) => s + (m.qty||0), 0);
+  const chronicCount = state.chronic.length;
+  const pendingCount = state.requests.filter(r => r.status === 'بانتظار المراجعة').length;
+  const financeCount = state.finance.logs.length;
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-box"><div class="num">${totalMeds}</div><div class="lbl">💊 دواء متوفر</div></div>
+    <div class="stat-box"><div class="num">${chronicCount}</div><div class="lbl">🩺 وصفة دائمة</div></div>
+    <div class="stat-box"><div class="num">${pendingCount}</div><div class="lbl">⏳ طلبات معلقة</div></div>
+    <div class="stat-box"><div class="num">${financeCount}</div><div class="lbl">💰 سجلات مالية</div></div>
+  `;
+
+  let html = '';
+  const pendingMeds = state.medicines.filter(m => m.status === 'pending');
+  pendingMeds.forEach(m => {
+    html += `
+      <div class="item-row">
+        <div><b>🎁 تبرع دوائي:</b> ${esc(m.name)} (الكمية: ${m.qty})</div>
+        <div class="ts-chip">${esc(m.createdAt)}</div>
+        <div style="margin-top:6px;display:flex;gap:4px;">
+          <button class="btn btn-success btn-sm" onclick="approveMed('${m.id}')">✔️ اعتماد</button>
+          <button class="btn btn-danger btn-sm" onclick="rejectMed('${m.id}')">✖️ رفض</button>
+        </div>
+      </div>`;
+  });
+  state.requests.filter(r => r.status === 'بانتظار المراجعة').forEach(r => {
+    html += `
+      <div class="item-row">
+        <div><b>💊 طلب:</b> ${esc(r.medName)} — ${esc(r.name)} (${esc(r.phone)})</div>
+        <div style="font-size:0.78rem;color:var(--muted);">الإثبات: ${esc(r.proof)}</div>
+        ${r.note ? `<div style="font-size:0.78rem;">📝 ${esc(r.note)}</div>` : ''}
+        ${r.proofImage ? `<button class="btn btn-outline btn-sm" onclick="viewImage('${r.id}')">👁️ عرض الوصفة</button>` : ''}
+        <div class="ts-chip">${esc(r.createdAt)}</div>
+        <div style="margin-top:6px;display:flex;gap:4px;">
+          <button class="btn btn-success btn-sm" onclick="updateReq('${r.id}','تمت الموافقة')">✔️ موافقة</button>
+          <button class="btn btn-danger btn-sm" onclick="updateReq('${r.id}','مرفوض')">✖️ رفض</button>
+        </div>
+      </div>`;
+  });
+  document.getElementById('adminRequestsList').innerHTML = html || '<p style="color:var(--muted);font-size:0.85rem;text-align:center;">لا توجد طلبات معلقة.</p>';
+
+  document.getElementById('chronicList').innerHTML = state.chronic.length ? state.chronic.map((c,i) => `
+    <div class="item-row">
+      <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <span><b>#${i+1}</b> ${esc(c.name)} — <i>${esc(c.med)}</i></span>
+        <span class="tag ${c.approvedByAdmin ? 'tag-green' : 'tag-amber'}">${c.approvedByAdmin ? 'معتمد' : 'بانتظار موافقة المدير'}</span>
+      </div>
+      <div class="ts-chip">${esc(c.createdAt)}</div>
+      ${isAdmin() ? `<div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="moveChronic(${i},-1)">⬆️</button>
+        <button class="btn btn-outline btn-sm" onclick="moveChronic(${i},1)">⬇️</button>
+        ${!c.approvedByAdmin ? `<button class="btn btn-success btn-sm" onclick="approveChronic('${c.id}')">موافقة وإبلاغ</button>` : ''}
+        <button class="btn btn-danger btn-sm" onclick="deleteChronic('${c.id}')">🗑️</button>
+      </div>` : ''}
+    </div>`).join('') : '<p style="color:var(--muted);font-size:0.85rem;text-align:center;">لا توجد وصفات دائمة.</p>';
+
+  if (isAdmin()) {
+    document.getElementById('usersList').innerHTML = state.users.map(u => `
+      <div class="item-row">
+        <div style="display:flex;justify-content:space-between;align-items:start;gap:6px;">
+          <div>
+            <b>${esc(u.name)}</b> <span class="tag tag-blue">${roleLabel(u.role)}</span>
+            ${!u.active ? '<span class="tag tag-red">موقوف</span>' : ''}
+          </div>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-outline btn-sm" onclick="openUserForm('${u.id}')">✏️</button>
+            ${u.role !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑️</button>` : ''}
+          </div>
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted);">📱 ${esc(u.phone)}</div>
+        <div class="ts-chip">${esc(u.updatedAt || '')}</div>
+      </div>`).join('');
+  }
+
+  if (isAdmin()) {
+    document.getElementById('financeLogsAdmin').innerHTML = state.finance.logs.map(l => `
+      <div class="item-row" style="display:flex;justify-content:space-between;gap:6px;font-size:0.82rem;">
+        <span>${esc(l.text)}</span>
+        <button class="btn btn-danger btn-sm" onclick="deleteFinanceEntry('${l.id}')">🗑️</button>
+      </div>`).join('') || '<p style="color:var(--muted);font-size:0.82rem;">لا توجد سجلات.</p>';
+  }
+
+  const logs = state.activityLogs || [];
+  document.getElementById('activityLogList').innerHTML = logs.length ? logs.map(l => `
+    <div class="item-row" style="font-size:0.78rem;">
+      <div><b>${esc(l.action)}</b></div>
+      <div style="color:var(--muted);">👤 ${esc(l.actor)} • 🕒 ${esc(l.timestamp)}</div>
+    </div>`).join('') : '<p style="color:var(--muted);font-size:0.82rem;">لا نشاطات.</p>';
+
+  const me = currentUser();
+  document.getElementById('profileInfo').innerHTML = me ? `
+    <div><b>الاسم:</b> ${esc(me.name)}</div>
+    <div><b>الرقم:</b> ${esc(me.phone)}</div>
+    <div><b>الدور:</b> <span class="tag tag-blue">${roleLabel(me.role)}</span></div>
+    ${me.lastLogin ? `<div style="font-size:0.8rem;color:var(--muted);">آخر دخول: ${esc(me.lastLogin)}</div>` : ''}
+  ` : '<div style="color:var(--muted);">أنت في وضع الضيف</div>';
+}
+
+function roleLabel(r) {
+  return { admin: 'المدير العام', supervisor: 'مشرف', assistant: 'مساعد', pharmacy: 'صيدلية' }[r] || r;
+}
+
+function viewImage(id) {
+  const r = state.requests.find(x => x.id === id);
+  if (!r?.proofImage) return;
+  openModal(`
+    <h3>📎 صورة الوصفة</h3>
+    <img src="${r.proofImage}" style="width:100%;border-radius:8px;">
+    <button class="btn btn-outline" style="margin-top:10px;" onclick="this.closest('.modal-overlay').remove()">إغلاق</button>
+  `);
+}
+
+async function approveMed(id) {
+  const m = state.medicines.find(x => x.id === id);
+  if (!m) return;
+  m.status = 'approved';
+  m.updatedAt = nowStr();
+  logAction('اعتماد دواء: ' + m.name);
+  await saveState();
+  renderAll();
+  showToast('تم اعتماد الدواء', 'success');
+}
+
+async function rejectMed(id) {
+  if (!await confirmDialog('رفض وحذف هذا التبرع؟')) return;
+  const m = state.medicines.find(x => x.id === id);
+  if (!m) return;
+  state.medicines = state.medicines.filter(x => x.id !== id);
+  logAction('رفض تبرع دوائي: ' + m.name);
+  await saveState();
+  renderAll();
+  showToast('تم الرفض', 'info');
+}
+
+async function updateReq(id, st) {
+  const r = state.requests.find(x => x.id === id);
+  if (!r) return;
+  r.status = st;
+  r.updatedAt = nowStr();
+  logAction(`تحديث طلب ${r.name}: ${st}`);
+  await saveState();
+  renderAll();
+  showToast('تم التحديث', 'success');
+  }
   
 
 async function toggleTheme() {
