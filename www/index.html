@@ -1106,7 +1106,338 @@ async function updateReq(id, st) {
   renderAll();
   showToast('تم التحديث', 'success');
   }
-  
+ function openUserForm(id) {
+  if (!isAdmin()) return;
+  const u = id ? state.users.find(x => x.id === id) : null;
+  const pharms = state.pharmacies.map(p => `<option value="${p.id}" ${u?.pharmacyId===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+  const overlay = openModal(`
+    <h3>${u ? '✏️ تعديل مستخدم' : '➕ إضافة مستخدم'}</h3>
+    <label>الاسم:</label><input id="ufName" value="${u ? esc(u.name) : ''}">
+    <label>رقم الموبايل:</label><input id="ufPhone" type="tel" maxlength="10" value="${u ? esc(u.phone) : ''}" ${u ? 'disabled' : ''}>
+    <label>الدور:</label>
+    <select id="ufRole" onchange="this.parentElement.querySelector('#ufPharmWrap').classList.toggle('hidden', this.value!=='pharmacy')">
+      <option value="supervisor" ${u?.role==='supervisor'?'selected':''}>مشرف</option>
+      <option value="assistant" ${u?.role==='assistant'?'selected':''}>مساعد</option>
+      <option value="pharmacy" ${u?.role==='pharmacy'?'selected':''}>صيدلية</option>
+    </select>
+    <div id="ufPharmWrap" class="${u?.role==='pharmacy'?'':'hidden'}">
+      <label>الصيدلية المرتبطة:</label>
+      <select id="ufPharm">${pharms || '<option value="">لا صيدليات</option>'}</select>
+    </div>
+    <label>${u ? 'رمز سري جديد (اتركه فارغاً لعدم التغيير):' : 'الرمز السري:'}</label>
+    <input id="ufPin" type="password" placeholder="••••">
+    <label>سؤال الأمان:</label><input id="ufQ" value="${u ? esc(u.securityQ||'') : ''}">
+    <label>إجابة سؤال الأمان:</label><input id="ufA" placeholder="اتركها فارغة للإبقاء على القديمة">
+    <div class="grid-2" style="margin-top:10px;">
+      <button class="btn btn-outline" onclick="this.closest('.modal-overlay').remove()">إلغاء</button>
+      <button class="btn btn-primary" id="ufSave">${u ? 'حفظ' : 'إضافة'}</button>
+    </div>
+  `);
+  overlay.querySelector('#ufSave').onclick = async () => {
+    const name = overlay.querySelector('#ufName').value.trim();
+    const phone = overlay.querySelector('#ufPhone').value.trim();
+    const role = overlay.querySelector('#ufRole').value;
+    const pharmacyId = role === 'pharmacy' ? overlay.querySelector('#ufPharm').value : null;
+    const pin = overlay.querySelector('#ufPin').value.trim();
+    const q = overlay.querySelector('#ufQ').value.trim();
+    const a = overlay.querySelector('#ufA').value.trim();
+
+    if (!name) return showToast('الاسم مطلوب', 'error');
+    if (!u) {
+      if (!isValidPhone(phone)) return showToast('رقم الهاتف غير صحيح', 'error');
+      if (state.users.some(x => x.phone === phone)) return showToast('هذا الرقم مستخدم مسبقاً', 'error');
+      if (pin.length < 4) return showToast('الرمز السري 4 أرقام على الأقل', 'error');
+      if (!q || !a) return showToast('سؤال الأمان والإجابة مطلوبان', 'error');
+    }
+    const pinHash = pin ? await hashPin(pin) : u?.pinHash;
+    const aHash = a ? await hashPin(a.toLowerCase()) : u?.securityAHash;
+
+    const data = { name, role, pharmacyId, pinHash, securityQ: q || u?.securityQ, securityAHash: aHash, updatedAt: nowStr() };
+    if (u) {
+      Object.assign(u, data);
+      logAction('تعديل مستخدم: ' + name);
+    } else {
+      state.users.push({ id: uid('u'), phone, ...data, active: true, createdAt: nowStr() });
+      logAction('إضافة مستخدم: ' + name + ' (' + role + ')');
+    }
+    await saveState();
+    overlay.remove();
+    renderAll();
+    showToast('تم الحفظ', 'success');
+  };
+}
+
+async function deleteUser(id) {
+  if (!isAdmin()) return;
+  const u = state.users.find(x => x.id === id);
+  if (!u || u.role === 'admin') return;
+  if (!await confirmDialog(`حذف حساب "${u.name}" نهائياً؟`)) return;
+  state.users = state.users.filter(x => x.id !== id);
+  logAction('حذف مستخدم: ' + u.name);
+  await saveState();
+  renderAll();
+  showToast('تم الحذف', 'success');
+}
+
+function openChronicForm() {
+  if (!isAdmin()) return;
+  const overlay = openModal(`
+    <h3>➕ إضافة وصفة دائمة</h3>
+    <label>اسم المستفيد:</label><input id="cfName">
+    <label>الدواء المزمن:</label><input id="cfMed">
+    <label>المدة بالأشهر:</label><input id="cfMonths" type="number" min="1" value="3">
+    <div class="grid-2" style="margin-top:10px;">
+      <button class="btn btn-outline" onclick="this.closest('.modal-overlay').remove()">إلغاء</button>
+      <button class="btn btn-primary" id="cfSave">إضافة</button>
+    </div>
+  `);
+  overlay.querySelector('#cfSave').onclick = async () => {
+    const name = overlay.querySelector('#cfName').value.trim();
+    const med = overlay.querySelector('#cfMed').value.trim();
+    const months = parseInt(overlay.querySelector('#cfMonths').value) || 3;
+    if (!name || !med) return showToast('الاسم والدواء مطلوبان', 'error');
+    state.chronic.push({ id: uid('ch'), name, med, months, preBooked: true, approvedByAdmin: false, createdAt: nowStr(), updatedAt: nowStr() });
+    logAction('إضافة وصفة دائمة: ' + name);
+    await saveState();
+    overlay.remove();
+    renderAll();
+    showToast('تمت الإضافة', 'success');
+  };
+}
+
+async function moveChronic(idx, dir) {
+  if (!isAdmin()) return;
+  const ni = idx + dir;
+  if (ni < 0 || ni >= state.chronic.length) return;
+  [state.chronic[idx], state.chronic[ni]] = [state.chronic[ni], state.chronic[idx]];
+  state.chronic.forEach(c => c.updatedAt = nowStr());
+  logAction('إعادة ترتيب وصفة دائمة');
+  await saveState();
+  renderAll();
+}
+
+async function approveChronic(id) {
+  if (!isAdmin()) return;
+  const c = state.chronic.find(x => x.id === id);
+  if (!c) return;
+  c.approvedByAdmin = true;
+  c.updatedAt = nowStr();
+  logAction('اعتماد وصفة دائمة: ' + c.name);
+  await saveState();
+  renderAll();
+  showToast(`✅ تم اعتماد وصفة ${c.name}`, 'success');
+}
+
+async function deleteChronic(id) {
+  if (!isAdmin()) return;
+  if (!await confirmDialog('حذف هذه الوصفة الدائمة؟')) return;
+  const c = state.chronic.find(x => x.id === id);
+  state.chronic = state.chronic.filter(x => x.id !== id);
+  logAction('حذف وصفة دائمة: ' + (c?.name || ''));
+  await saveState();
+  renderAll();
+  showToast('تم الحذف', 'success');
+}
+
+function renderFinance() {
+  document.getElementById('qrFallback').textContent = state.finance.code || 'لم يُضف رمز بعد';
+  document.getElementById('financeNote').textContent = state.finance.note || '';
+  const canvas = document.getElementById('qrcanvas');
+  if (state.finance.code && window.QRCode) {
+    try {
+      QRCode.toCanvas(canvas, state.finance.code, { width: 200, margin: 1 }, err => {
+        if (!err) canvas.classList.remove('hidden');
+      });
+    } catch {}
+  } else {
+    canvas.classList.add('hidden');
+  }
+  document.getElementById('transparencyList').innerHTML = state.finance.logs.length
+    ? state.finance.logs.map(l => `
+        <div class="item-row" style="display:flex;justify-content:space-between;font-size:0.83rem;gap:8px;">
+          <span>${esc(l.text)}</span>
+          <span style="color:var(--muted);white-space:nowrap;">${esc(l.timestamp || l.date)}</span>
+        </div>`).join('')
+    : '<p style="color:var(--muted);font-size:0.83rem;text-align:center;">لا سجلات مالية بعد.</p>';
+  if (isAdmin()) {
+    document.getElementById('editFinanceCode').value = state.finance.code || '';
+    document.getElementById('editFinanceNote').value = state.finance.note || '';
+  }
+}
+
+async function copyFinance() {
+  if (!state.finance.code) return showToast('لا يوجد رمز بعد', 'warning');
+  try { await navigator.clipboard.writeText(state.finance.code); showToast('تم النسخ', 'success'); }
+  catch { prompt('انسخ الرمز:', state.finance.code); }
+}
+
+async function saveFinance() {
+  if (!isAdmin()) return;
+  state.finance.code = document.getElementById('editFinanceCode').value.trim();
+  state.finance.note = document.getElementById('editFinanceNote').value.trim();
+  logAction('تحديث بيانات التبرع المالي');
+  await saveState();
+  renderFinance();
+  showToast('تم الحفظ', 'success');
+}
+
+async function addTransparency() {
+  if (!isAdmin()) return;
+  const text = document.getElementById('newFundEntry').value.trim();
+  if (!text) return;
+  state.finance.logs.unshift({ id: uid('fin'), text, timestamp: nowStr() });
+  logAction('إضافة سجل شفافية: ' + text);
+  document.getElementById('newFundEntry').value = '';
+  await saveState();
+  renderFinance();
+  renderAdmin();
+  showToast('تم النشر', 'success');
+}
+
+async function deleteFinanceEntry(id) {
+  if (!isAdmin()) return;
+  if (!await confirmDialog('حذف هذا السجل المالي؟')) return;
+  state.finance.logs = state.finance.logs.filter(x => x.id !== id);
+  logAction('حذف سجل مالي');
+  await saveState();
+  renderFinance();
+  renderAdmin();
+  showToast('تم الحذف', 'success');
+}
+
+function renderChat() {
+  const peerSel = document.getElementById('chatPeerSelect');
+  if (!peerSel) return;
+  let peers = [];
+  if (isAdmin()) peers = state.users.filter(u => u.role === 'pharmacy' && u.active);
+  else if (isPharmacy()) peers = state.users.filter(u => u.role === 'admin');
+  peerSel.innerHTML = peers.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('') || '<option value="">لا يوجد طرف آخر</option>';
+
+  const peerId = peerSel.value;
+  if (!peerId) { document.getElementById('chatMessages').innerHTML = '<div class="wa-empty">لا يوجد طرف للمحادثة</div>'; return; }
+  const peer = peers.find(x => x.id === peerId);
+  document.getElementById('waPeerTitle').textContent = peer?.name || 'محادثة';
+
+  const me = currentUser();
+  if (!me) return;
+  const chatKey = [me.id, peerId].sort().join('_');
+  const msgs = state.chats[chatKey] || [];
+  const box = document.getElementById('chatMessages');
+  if (!msgs.length) {
+    box.innerHTML = '<div class="wa-empty">لا رسائل بعد. ابدأ بالمحادثة.</div>';
+  } else {
+    box.innerHTML = msgs.map(m => {
+      const isMe = m.senderId === me.id;
+      return `<div class="wa-msg ${isMe ? 'out' : 'in'}">
+        <div class="wa-sender">${esc(m.senderName)}</div>
+        <div>${esc(m.text)}</div>
+        <div class="wa-meta"><span>${esc(m.time)}</span>${isMe ? '<span style="color:#0284c7;">✓✓</span>' : ''}</div>
+      </div>`;
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+async function sendChatMsg() {
+  const inp = document.getElementById('chatInput');
+  const text = inp.value.trim();
+  const peerId = document.getElementById('chatPeerSelect').value;
+  const me = currentUser();
+  if (!text || !peerId || !me) return;
+  const chatKey = [me.id, peerId].sort().join('_');
+  if (!state.chats[chatKey]) state.chats[chatKey] = [];
+  state.chats[chatKey].push({ senderId: me.id, senderName: me.name, text, time: nowStr() });
+  inp.value = '';
+  await saveState();
+  renderChat();
+}
+
+async function exportBackup() {
+  if (!isAdmin()) return;
+  const data = JSON.stringify(state, null, 2);
+  const filename = `village-backup-${todayStr()}.json`;
+  if (window.Capacitor?.Plugins?.Filesystem && window.Capacitor?.Plugins?.Share) {
+    try {
+      const { Filesystem, Share } = window.Capacitor.Plugins;
+      const r = await Filesystem.writeFile({ path: filename, data, directory: 'DOCUMENTS', encoding: 'utf8' });
+      await Share.share({ title: 'نسخة احتياطية', url: r.uri });
+      showToast('تم حفظ النسخة في Documents', 'success');
+      return;
+    } catch(e) {}
+  }
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+  logAction('تصدير نسخة احتياطية');
+  await saveState();
+  showToast('تم تنزيل النسخة', 'success');
+}
+
+async function importBackup(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data.users || !data.pharmacies) throw new Error('ملف غير صالح');
+    if (!await confirmDialog('⚠️ سيتم استبدال كل البيانات الحالية. هل أنت متأكد؟')) return;
+    state = { ...emptyState(), ...data };
+    await saveState();
+    renderAll();
+    showToast('تم استيراد البيانات', 'success');
+  } catch (err) {
+    showToast('فشل الاستيراد: ' + err.message, 'error');
+  }
+}
+
+function renderAll() {
+  renderPharmacies();
+  renderMedicines();
+  renderFinance();
+  renderAdmin();
+  if (isAdmin() || isPharmacy()) renderChat();
+}
+
+(async function boot() {
+  state = await storeGet(STORE_KEY, null);
+  if (!state) {
+    state = emptyState();
+    await saveState();
+  }
+  const legacy = await storeGet('village_app_v1', null);
+  if (legacy && !state.users.length && legacy.pins) {
+    const pinHash = await hashPin(legacy.pins.admin || '1234');
+    state.users.push({
+      id: 'u-admin-migrated', name: 'المدير (نسخة مرحلة)', phone: '0900000000',
+      role: 'admin', pinHash, securityQ: 'كلمة المرور القديمة', securityAHash: await hashPin('1234'),
+      active: true, createdAt: nowStr(), updatedAt: nowStr()
+    });
+    state.pharmacies = (legacy.pharmacies || []).map(p => ({ ...p, createdAt: p.updatedAt || nowStr() }));
+    state.medicines = (legacy.medicines || []).filter(m => m.status === 'approved').map(m => ({...m, updatedAt: nowStr()}));
+    state.finance = legacy.finance || state.finance;
+    await saveState();
+  }
+
+  applyTheme();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+  const saved = await storeGet('session', null);
+  if (saved && saved.expiresAt && saved.expiresAt > Date.now()) {
+    if (saved.guest) { session = saved; enterApp(); return; }
+    if (saved.userId) {
+      const u = state.users.find(x => x.id === saved.userId && x.active);
+      if (u) { session = saved; enterApp(); return; }
+    }
+  }
+
+  if (!state.users.some(u => u.role === 'admin')) showScreen('setupScreen');
+  else showScreen('loginScreen');
+})();
+</script>
+</body>
+</html> 
 
 async function toggleTheme() {
   const cur = state.settings.darkMode || 'auto';
