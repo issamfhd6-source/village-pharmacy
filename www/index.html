@@ -159,4 +159,166 @@
   .wa-send-btn:active { transform: scale(0.96); }
 </style>
   </head>
-  
+  <!-- ==================== المقطع 2 / 4: بوابة الدخول، الصيدليات، الصندوق والتبرع ==================== -->
+<body>
+
+<header>
+  <h1>🏥 صيدليات القرية والصندوق الخيري</h1>
+  <span id="roleBadge" class="badge">بوابة الدخول</span>
+</header>
+
+<div class="container">
+
+  <!-- 1. شاشة بوابة الدخول -->
+  <div id="gateScreen">
+    <div class="card">
+      <h2>👋 أهلاً بك في منصة التكافل الدوائي بالقرية</h2>
+      <p style="font-size:0.85rem;color:var(--muted);margin-top:0;">اختر صفة الدخول المناسبة لمتابعة الخدمة:</p>
+      <div class="grid-2">
+        <button class="btn btn-primary" onclick="enterPublicRole('guest')">👤 دخول كضيف<br><small style="font-weight:400;">تصفح وتبرع مادي</small></button>
+        <button class="btn btn-secondary" onclick="enterPublicRole('patient')">💊 دخول كمريض<br><small style="font-weight:400;">تبرع أو طلب دواء</small></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🔐 دخول الإدارة والصيدليات (برمز سري)</h3>
+      <label>اختر المنصب:</label>
+      <select id="loginRoleSelect" onchange="onLoginRoleChange()">
+        <option value="admin">المدير العام</option>
+        <option value="supervisor">المشرف</option>
+        <option value="assistant">المساعد</option>
+        <option value="pharmacy">صيدلية متعاونة</option>
+      </select>
+
+      <div id="pharmacySelectWrap" class="hidden">
+        <label>اختر الصيدلية:</label>
+        <select id="loginPharmacyId"></select>
+      </div>
+
+      <label>الرمز السري:</label>
+      <div class="pin-wrap">
+        <input type="password" id="loginPinInput" placeholder="أدخل الرمز السري...">
+        <button type="button" class="eye-btn" onclick="togglePin('loginPinInput')">👁️</button>
+      </div>
+
+      <div id="loginError" class="alert alert-danger hidden"></div>
+
+      <button class="btn btn-primary" onclick="attemptStaffLogin()">دخول برمز الإدارة</button>
+      <button class="btn btn-success" onclick="quickAdminLogin()">⚡ دخول تجريبي سريع كمدير (1234)</button>
+      <p style="font-size:0.75rem;color:var(--muted);margin:6px 0 0;">الرموز الافتراضية للتجربة: المدير <b>1234</b> | المشرف <b>1111</b> | المساعد <b>0000</b> | الصيدلية <b>2200</b></p>
+    </div>
+  </div>
+
+  <!-- 2. محتوى التطبيق بعد الدخول -->
+  <div id="appMain" class="hidden">
+
+    <!-- شريط حالة الدور والعودة -->
+    <div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <strong id="currentRoleTitle" style="font-size:0.9rem;"></strong>
+        <div id="supervisorNote" class="hidden" style="font-size:0.75rem;color:var(--secondary);margin-top:2px;">ℹ️ هذا الدور مرتبط بالمدير العام للمتابعة؛ الوصفات الدائمة والأمور المالية ترجع لموافقة المدير حصراً.</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="backToAdminBtn" class="btn btn-accent btn-sm hidden" onclick="returnToAdmin()">عودة للمدير</button>
+        <button class="btn btn-outline btn-sm" onclick="logout()">خروج</button>
+      </div>
+    </div>
+
+    <!-- تبويب الصيدليات والمناوبة -->
+    <div id="tab-pharmacies" class="tab-section">
+      <div class="card">
+        <h2>🏥 صيدليات القرية وحالة المناوبة</h2>
+        <div id="pharmaciesList"></div>
+      </div>
+
+      <!-- تحديث الصيدلية (للصيدلية أو المدير) -->
+      <div id="pharmacyControlCard" class="card hidden">
+        <h3>⚙️ تحديث حالة عمل ومناوبة الصيدلية</h3>
+        <label>الصيدلية:</label>
+        <select id="managePharmSelect" onchange="loadPharmForm()"></select>
+        <label>حالة وقت العمل:</label>
+        <select id="pharmWorkStatus">
+          <option value="مفتوحة الآن">🟢 مفتوحة الآن</option>
+          <option value="استراحة / دوام جزئي">🟡 استراحة / دوام جزئي</option>
+          <option value="مغلقة">🔴 مغلقة</option>
+        </select>
+        <label>حالة المناوبة اليوم:</label>
+        <select id="pharmDutyStatus">
+          <option value="yes">⭐ صيدلية مناوبة اليوم</option>
+          <option value="no">دوام اعتيادي (غير مناوبة)</option>
+        </select>
+        <button class="btn btn-primary" onclick="savePharmacyStatus()">حفظ التحديث</button>
+      </div>
+    </div>
+
+    <!-- تبويب الصندوق الخيري (الأدوية + طلب دواء) -->
+    <div id="tab-charity" class="tab-section hidden">
+      <div class="card">
+        <h2>💊 الصندوق الخيري للأدوية</h2>
+        <div class="alert alert-info">
+          تُخصَّص نسبة <b>65%</b> لأصحاب الوصفات الدائمة (3 أشهر) حسب الأولوية، و<b>35%</b> لبقية الحالات والمرضى.
+        </div>
+        <input type="text" id="medSearch" placeholder="🔍 ابحث عن اسم الدواء..." oninput="renderMedicines()">
+        <div id="medicinesList"></div>
+      </div>
+
+      <!-- نموذج طلب/حجز دواء للمريض -->
+      <div id="patientRequestCard" class="card hidden">
+        <h3>📋 طلب الاستفادة من دواء (y)</h3>
+        <label>اختر الدواء المطلوب:</label>
+        <select id="reqMedSelect"></select>
+        <label>اسم المستلم (نص):</label>
+        <input type="text" id="reqName" placeholder="الاسم الكامل للمستلم">
+        <label>رقم الهاتف المحلي (10 أرقام يبدأ بـ 09 بدون رمز البلد):</label>
+        <input type="tel" id="reqPhone" maxlength="10" placeholder="09xxxxxxxx">
+        <label>نوع الإثبات الطبي للأمان:</label>
+        <select id="reqProofType">
+          <option value="وصفة طبية">وصفة طبية</option>
+          <option value="تقرير طبي بالحالة المرضية">تقرير طبي بالحالة المرضية</option>
+          <option value="بطاقة علاج مزمن">بطاقة علاج مزمن</option>
+          <option value="طلب استثناء من المدير">بدون مرفق (طلب استثناء من المدير)</option>
+        </select>
+        <label>ملاحظة طبية أو وصف الحالة:</label>
+        <textarea id="reqNote" rows="2" placeholder="اكتب تفاصيل الحالة أو رقم الوصفة..."></textarea>
+        <button class="btn btn-primary" onclick="submitMedRequest()">إرسال طلب الدواء</button>
+      </div>
+    </div>
+
+    <!-- تبويب التبرع (دوائي للمريض / مادي للجميع) -->
+    <div id="tab-donate" class="tab-section hidden">
+      <!-- التبرع الدوائي للمريض -->
+      <div id="drugDonateCard" class="card hidden">
+        <h2>🎁 تبرع بدواء فائض (x)</h2>
+        <label>اسم الدواء والتركيز:</label>
+        <input type="text" id="donMedName" placeholder="مثال: أوجمنتين 1000 ملغ">
+        <label>الكمية (عدد العلب أو الشرائط):</label>
+        <input type="number" id="donMedQty" min="1" value="1">
+        <label>تاريخ انتهاء الصلاحية:</label>
+        <input type="month" id="donMedExp">
+        <label>مكان التسليم:</label>
+        <select id="donMedPlace">
+          <option value="في متناول إدارة الصندوق">في متناول إدارة الصندوق</option>
+          <option value="صيدلية الشفاء المتخصصة">صيدلية الشفاء المتخصصة</option>
+        </select>
+        <button class="btn btn-success" onclick="submitDrugDonation()">إرسال التبرع الدوائي</button>
+        <div id="donorThanksBox" class="alert alert-success hidden"></div>
+      </div>
+
+      <!-- التبرع المادي والشفافية العامة -->
+      <div class="card">
+        <h2>💰 الدعم المالي والشفافية العامة</h2>
+        <p style="font-size:0.85rem;color:var(--muted);">يُخصَّص الدعم المالي لتأمين الأدوية غير المتوفرة كفائض للمرضى المحتاجين والمزمنين.</p>
+        <div class="qr-box">
+          <div style="font-size:0.8rem;color:var(--muted);">رمز / معرّف استقبال التبرعات المالية:</div>
+          <div id="displayFinanceCode" style="font-size:1.15rem;font-weight:800;color:var(--primary-dark);margin:6px 0;"></div>
+          <div id="displayFinanceNote" style="font-size:0.8rem;color:#334155;margin-bottom:8px;"></div>
+          <img id="displayFinanceQr" class="hidden" alt="QR Code">
+          <br>
+          <button class="btn btn-outline btn-sm" onclick="copyFinanceCode()">📋 نسخ الرمز المالي</button>
+        </div>
+
+        <h3>📊 سجل الشفافية للمبالغ الواردة للصندوق</h3>
+        <div id="transparencyList"></div>
+      </div>
+                                                                  </div>
+          
