@@ -800,4 +800,314 @@ function submitDrugDonation() {
   box.innerHTML = '💚 <b>جزاك الله خيراً وبارك فيك وفيما قدّمت.</b><br>مساهمتك قد تكون سبباً في تخفيف ألم أو سدّ حاجة مريض في قريتنا بأمسّ الحاجة إليه. نسأل الله أن يجعل ما قدّمت في ميزان حسناتك.<br><small>🕒 وقت التبرع: ' + ts + '</small>';
   box.classList.remove('hidden');
 }
+ <!-- ==================== المقطع 4 (القسم الثاني / 2): المالية، المحادثة، لوحة الإدارة، وإغلاق الملف ==================== -->
+function renderFinance() {
+  document.getElementById('displayFinanceCode').textContent = state.finance.code;
+  document.getElementById('displayFinanceNote').textContent = state.finance.note;
+  const qrImg = document.getElementById('displayFinanceQr');
+  if (state.finance.qr) {
+    qrImg.src = state.finance.qr;
+    qrImg.classList.remove('hidden');
+  } else {
+    qrImg.classList.add('hidden');
+  }
+
+  document.getElementById('transparencyList').innerHTML = state.finance.logs.map(l => `
+    <div class="item-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.85rem;">
+      <span>${l.text}</span>
+      <span style="color:var(--muted);white-space:nowrap;">${l.timestamp || l.date}</span>
+    </div>
+  `).join('');
+
+  if (session.role === 'admin') {
+    document.getElementById('editFinanceCode').value = state.finance.code;
+    document.getElementById('editFinanceNote').value = state.finance.note;
+  }
+}
+
+function copyFinanceCode() {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(state.finance.code).catch(function() {});
+  }
+  alert('✅ تم نسخ الرمز المالي: ' + state.finance.code);
+}
+
+function uploadFinanceQr(e) {
+  if (session.role !== 'admin') { alert('🔒 الأمور المالية تعود للمدير حصراً.'); return; }
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const ts = nowDateTimeStr();
+    state.finance.qr = ev.target.result;
+    state.finance.updatedAt = ts;
+    recordAction('تحديث صورة QR للتبرع المالي');
+    saveState();
+    renderFinance();
+    renderAdmin();
+    alert('✅ تم رفع صورة QR بنجاح (' + ts + ')');
+  };
+  reader.readAsDataURL(file);
+}
+
+function saveFinanceSettings() {
+  if (session.role !== 'admin') { alert('🔒 الأمور المالية تعود للمدير حصراً.'); return; }
+  const ts = nowDateTimeStr();
+  state.finance.code = document.getElementById('editFinanceCode').value.trim();
+  state.finance.note = document.getElementById('editFinanceNote').value.trim();
+  state.finance.updatedAt = ts;
+  recordAction('تحديث الرمز والتعليمات المالية (' + state.finance.code + ')');
+  saveState();
+  renderFinance();
+  renderAdmin();
+  alert('✅ تم حفظ إعدادات التبرع المالي (' + ts + ')');
+}
+
+function addTransparencyEntry() {
+  if (session.role !== 'admin') { alert('🔒 الأمور المالية تعود للمدير حصراً.'); return; }
+  const txt = document.getElementById('newFundAmount').value.trim();
+  if (!txt) return;
+  const ts = nowDateTimeStr();
+  state.finance.logs.unshift({
+    id: 'f' + Date.now(),
+    text: txt,
+    date: ts.slice(0, 10),
+    timestamp: ts
+  });
+  recordAction('إضافة مبلغ وارد لسجل الشفافية: ' + txt);
+  document.getElementById('newFundAmount').value = '';
+  saveState();
+  renderFinance();
+  renderAdmin();
+}
+
+function renderChat() {
+  const pid = document.getElementById('chatPharmSelect').value;
+  const pharm = state.pharmacies.find(p => p.id === pid);
+  const peerTitle = document.getElementById('waPeerTitle');
+  if (peerTitle) {
+    peerTitle.textContent = session.role === 'admin'
+      ? (pharm ? pharm.name : 'صيدلية')
+      : '👑 المدير العام';
+  }
+  const msgs = state.chats[pid] || [];
+  const box = document.getElementById('chatMessages');
+  if (!msgs.length) {
+    box.innerHTML = '<div class="wa-empty">لا توجد رسائل بعد في هذه المحادثة المنفردة.<br>ابدأ بكتابة رسالتك بالأسفل.</div>';
+    return;
+  }
+  box.innerHTML = msgs.map(m => {
+    const isMe = (session.role === 'admin' && m.sender === 'admin') || (session.role === 'pharmacy' && m.sender === 'pharmacy');
+    const senderLabel = m.sender === 'admin' ? '👑 المدير العام' : ('🏥 ' + (pharm ? pharm.name : 'الصيدلية'));
+    const fullStamp = m.date ? (m.date + ' • ' + (m.time || '')) : (m.time || '');
+    return `
+      <div class="wa-msg ${isMe ? 'out' : 'in'}">
+        <div class="wa-sender">${senderLabel}</div>
+        <div>${m.text}</div>
+        <div class="wa-meta">
+          <span>${fullStamp}</span>
+          ${isMe ? '<span class="wa-ticks">✓✓</span>' : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function sendChatMsg() {
+  const pid = document.getElementById('chatPharmSelect').value;
+  const inp = document.getElementById('chatInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  const stamp = nowDateTimeStr();
+  const parts = stamp.split(' | ');
+  if (!state.chats[pid]) state.chats[pid] = [];
+  state.chats[pid].push({
+    sender: session.role === 'admin' ? 'admin' : 'pharmacy',
+    text,
+    date: parts[0],
+    time: nowTimeStr()
+  });
+  recordAction('إرسال رسالة في محادثة الصيدلية (' + pid + ')');
+  inp.value = '';
+  saveState();
+  renderChat();
+  renderAdmin();
+}
+
+function renderAdmin() {
+  const isAdmin = session.role === 'admin';
+
+  // سجل الوقت والتاريخ للعمليات
+  const logs = state.activityLogs || [];
+  document.getElementById('activityLogList').innerHTML = logs.length ? logs.map(l => `
+    <div class="item-row" style="font-size:0.8rem;">
+      <div><b>${l.action}</b></div>
+      <div style="color:var(--muted);margin-top:2px;">👤 ${l.actor} • 🕒 ${l.timestamp}</div>
+    </div>
+  `).join('') : '<p style="font-size:0.82rem;color:var(--muted);">لا توجد عمليات مسجلة بعد.</p>';
+
+  const pendingMeds = state.medicines.filter(m => m.status === 'pending');
+  let html = pendingMeds.map(m => `
+    <div class="item-row">
+      <b>تبرع دوائي:</b> ${m.name} (الكمية: ${m.qty})<br>
+      ${m.createdAt ? `<div class="ts-chip">🕒 وقت التبرع: ${m.createdAt}</div>` : ''}
+      <div style="margin-top:6px;">
+        <button class="btn btn-success btn-sm" onclick="approveMed('${m.id}')">اعتماد في الصندوق</button>
+      </div>
+    </div>
+  `).join('');
+
+  html += state.requests.map(r => `
+    <div class="item-row">
+      <b>طلب دواء:</b> ${r.medName} — <b>المستلم:</b> ${r.name} (${r.phone})<br>
+      <small>الإثبات: ${r.proof} | الحالة: ${r.status}</small><br>
+      <div class="ts-chip">🕒 أُرسل: ${r.createdAt || '—'}${r.updatedAt ? ' | آخر تحديث: ' + r.updatedAt : ''}</div>
+      <div style="margin-top:6px;">
+        <button class="btn btn-primary btn-sm" onclick="updateReq('${r.id}','تمت الموافقة')">موافقة</button>
+        <button class="btn btn-accent btn-sm" onclick="updateReq('${r.id}','موافقة باستثناء')">استثناء</button>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('adminRequestsList').innerHTML = html || '<p style="font-size:0.82rem;color:var(--muted);">لا توجد طلبات معلقة.</p>';
+
+  document.getElementById('chronicList').innerHTML = state.chronic.map((c, idx) => `
+    <div class="item-row">
+      <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <span><b>#${idx+1}</b> ${c.name} — <i>${c.med}</i> (${c.months} أشهر)</span>
+        <span class="tag ${c.approvedByAdmin ? 'tag-green' : 'tag-amber'}">${c.approvedByAdmin ? 'معتمد ومُبلّغ' : 'محجوز مسبقاً بانتظار موافقة المدير'}</span>
+      </div>
+      <div class="ts-chip">🕒 أُضيف: ${c.createdAt || '—'}${c.updatedAt ? ' | آخر تحديث: ' + c.updatedAt : ''}</div>
+      ${isAdmin ? `
+      <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="moveChronic(${idx}, -1)">⬆️ أولوية</button>
+        ${!c.approvedByAdmin ? `<button class="btn btn-success btn-sm" onclick="approveChronic('${c.id}')">موافقة وإبلاغ المستفيد</button>` : ''}
+      </div>` : `<div style="margin-top:4px;font-size:0.75rem;color:var(--muted);">🔒 اعتماد الوصفات الدائمة والأولوية يتم بموافقة المدير حصراً.</div>`}
+    </div>
+  `).join('');
+
+  if (isAdmin) {
+    document.getElementById('pinAdmin').value = state.pins.admin;
+    document.getElementById('pinSup').value = state.pins.supervisor;
+    document.getElementById('pinAsst').value = state.pins.assistant;
+    document.getElementById('pinPharm').value = state.pins.pharmacy;
+
+    document.getElementById('membersList').innerHTML = state.members.map(m => `
+      <div class="item-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span>${m.name} (${m.active ? 'مفعّل' : 'ملغى العضوية'})</span>
+          ${m.updatedAt ? `<div class="ts-chip">🕒 آخر تحديث: ${m.updatedAt}</div>` : ''}
+        </div>
+        <button class="btn ${m.active ? 'btn-danger' : 'btn-success'} btn-sm" onclick="toggleMember('${m.id}')">
+          ${m.active ? 'إلغاء العضوية' : 'إعادة تفعيل'}
+        </button>
+      </div>
+    `).join('');
+  }
+}
+
+function approveMed(id) {
+  const m = state.medicines.find(x => x.id === id);
+  if (m) {
+    const ts = nowDateTimeStr();
+    m.status = 'approved';
+    m.approvedAt = ts;
+    recordAction('اعتماد دواء في الصندوق: ' + m.name);
+    saveState();
+    renderAll();
+  }
+}
+
+function updateReq(id, st) {
+  const r = state.requests.find(x => x.id === id);
+  if (r) {
+    const ts = nowDateTimeStr();
+    r.status = st;
+    r.updatedAt = ts;
+    recordAction('تحديث حالة طلب الدواء (' + r.name + ' - ' + r.medName + ') إلى: ' + st);
+    saveState();
+    renderAdmin();
+  }
+}
+
+function addChronicPatient() {
+  if (session.role !== 'admin') { alert('🔒 الوصفات الدائمة تعود لموافقة المدير حصراً.'); return; }
+  const name = document.getElementById('newChronicName').value.trim();
+  const med = document.getElementById('newChronicMed').value.trim();
+  if (!name || !med) return;
+  const ts = nowDateTimeStr();
+  state.chronic.push({
+    id: 'c' + Date.now(),
+    name,
+    med,
+    months: 3,
+    preBooked: true,
+    approvedByAdmin: false,
+    createdAt: ts,
+    updatedAt: ts
+  });
+  recordAction('إضافة مستفيد لوصفة دائمة (3 أشهر): ' + name + ' (' + med + ')');
+  document.getElementById('newChronicName').value = '';
+  document.getElementById('newChronicMed').value = '';
+  saveState();
+  renderAdmin();
+}
+
+function moveChronic(idx, dir) {
+  if (session.role !== 'admin') { alert('🔒 ترتيب أولوية الوصفات الدائمة يعود للمدير حصراً.'); return; }
+  if (idx + dir < 0 || idx + dir >= state.chronic.length) return;
+  const ts = nowDateTimeStr();
+  const tmp = state.chronic[idx];
+  state.chronic[idx] = state.chronic[idx + dir];
+  state.chronic[idx + dir] = tmp;
+  state.chronic[idx].updatedAt = ts;
+  state.chronic[idx + dir].updatedAt = ts;
+  recordAction('تحديث أولوية الوصفات الدائمة');
+  saveState();
+  renderAdmin();
+}
+
+function approveChronic(id) {
+  if (session.role !== 'admin') { alert('🔒 اعتماد الوصفات الدائمة يعود لموافقة المدير حصراً.'); return; }
+  const c = state.chronic.find(x => x.id === id);
+  if (c) {
+    const ts = nowDateTimeStr();
+    c.approvedByAdmin = true;
+    c.updatedAt = ts;
+    recordAction('اعتماد وصفة دائمة للمستفيد: ' + c.name + ' (' + c.med + ')');
+    saveState();
+    renderAdmin();
+    alert('📩 تم الاعتماد وإرسال الرسالة للمستفيد:\n\n"أهلاً بك، تمّت الموافقة على طلبك بحمد الله. تقديراً لحالتك وظروفك، تقرّر منحك وصفة دائمة لمدة ثلاثة أشهر لتأمين علاجك المزمن — قدر الإمكان وبشكل كامل أو شبه كامل — كلما توفّر الدواء المطلوب ضمن الصندوق الخيري. نسأل الله لك دوام العافية والشفاء التام."\n\n🕒 تاريخ ووقت الاعتماد: ' + ts);
+  }
+}
+
+function savePins() {
+  if (session.role !== 'admin') { alert('🔒 إدارة الرموز السرية تعود للمدير حصراً.'); return; }
+  const ts = nowDateTimeStr();
+  state.pins.admin = document.getElementById('pinAdmin').value.trim() || '1234';
+  state.pins.supervisor = document.getElementById('pinSup').value.trim() || '1111';
+  state.pins.assistant = document.getElementById('pinAsst').value.trim() || '0000';
+  state.pins.pharmacy = document.getElementById('pinPharm').value.trim() || '2200';
+  recordAction('تحديث الرموز السرية للإدارة والصيدليات');
+  saveState();
+  renderAdmin();
+  alert('✅ تم حفظ الرموز السرية الجديدة بنجاح (' + ts + ')');
+}
+
+function toggleMember(id) {
+  if (session.role !== 'admin') { alert('🔒 إدارة العضويات تعود للمدير حصراً.'); return; }
+  const m = state.members.find(x => x.id === id);
+  if (m) {
+    const ts = nowDateTimeStr();
+    m.active = !m.active;
+    m.updatedAt = ts;
+    recordAction((m.active ? 'تفعيل' : 'إلغاء') + ' عضوية: ' + m.name);
+    saveState();
+    renderAdmin();
+  }
+}
+</script>
+</body>
+</html>
   
