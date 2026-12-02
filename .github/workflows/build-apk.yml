@@ -30,8 +30,9 @@ jobs:
 
       - name: Copy index.html to www
         run: |
-          mkdir -p www
-          cp index.html www/index.html
+            mkdir -p www
+                          cp index.html www/index.html 2>/dev/null || cp */*.html www/index.html 2>/dev/null || true
+              if [ ! -f www/index.html ]; then echo "لم يتم العثور على ملف HTML"; exit 1; fi
 
       - name: Add Android platform
         run: npx cap add android
