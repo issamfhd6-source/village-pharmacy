@@ -320,5 +320,127 @@
         <h3>📊 سجل الشفافية للمبالغ الواردة للصندوق</h3>
         <div id="transparencyList"></div>
       </div>
-                                                                  </div>
+     <!-- ==================== المقطع 3 / 4: المحادثة، لوحة الإدارة، وشريط التنقل ==================== -->
+    <!-- تبويب المحادثة المنفردة بين المدير والصيدليات فقط (واجهة شبيهة بواتساب) -->
+    <div id="tab-chat" class="tab-section hidden">
+      <div class="wa-shell">
+        <div class="wa-topbar">
+          <div class="wa-peer">
+            <div class="wa-avatar">💬</div>
+            <div>
+              <div id="waPeerTitle" class="wa-peer-name">محادثة منفردة</div>
+              <div class="wa-peer-sub">مراسلة مباشرة (المدير ⇄ الصيدلية) • مشفرة محلياً</div>
+            </div>
+          </div>
+          <span class="badge">متصل</span>
+        </div>
+
+        <div class="wa-selector">
+          <label>اختر الصيدلية للمراسلة المنفردة:</label>
+          <select id="chatPharmSelect" onchange="renderChat()"></select>
+        </div>
+
+        <div id="chatMessages" class="wa-body"></div>
+
+        <div class="wa-inputbar">
+          <input type="text" id="chatInput" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter') sendChatMsg()">
+          <button class="wa-send-btn" onclick="sendChatMsg()" title="إرسال">➤</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- تبويب لوحة الإدارة (المدير / المشرف / المساعد) -->
+    <div id="tab-admin" class="tab-section hidden">
+
+      <!-- الدخول المباشر للمدير بدون رمز -->
+      <div id="directSwitchCard" class="card hidden">
+        <h3>⚡ دخول مباشر للمدير إلى المناصب الأدنى (بدون رمز)</h3>
+        <div class="grid-2">
+          <button class="btn btn-outline btn-sm" onclick="directEnter('supervisor')">دخول كمشرف</button>
+          <button class="btn btn-outline btn-sm" onclick="directEnter('assistant')">دخول كمساعد</button>
+          <button class="btn btn-outline btn-sm" onclick="directEnter('pharmacy','p1')">دخول كصيدلية 1</button>
+          <button class="btn btn-outline btn-sm" onclick="directEnter('pharmacy','p2')">دخول كصيدلية 2</button>
+        </div>
+      </div>
+
+      <!-- تنبيه حدود صلاحيات المشرف -->
+      <div id="supervisorRestrictionBanner" class="alert alert-warn hidden">
+        🔒 <b>حدود صلاحية المشرف:</b> يُمنح المشرف صلاحيات المتابعة العامة؛ أما <b>الوصفات الدائمة</b> و<b>الأمور المالية</b> فترجع <b>لموافقة المدير حصراً</b> (ولا يحق للمشرف اعتمادها أو تعديلها مباشرة).
+      </div>
+
+      <!-- سجل الوقت والتاريخ لجميع العمليات -->
+      <div class="card">
+        <h3>🕒 سجل الوقت والتاريخ للعمليات المنفّذة</h3>
+        <div id="activityLogList" style="max-height:220px;overflow-y:auto;"></div>
+      </div>
+
+      <!-- مراجعة التبرعات والطلبات -->
+      <div class="card">
+        <h3>📥 مراجعة تبرعات الأدوية وطلبات المرضى</h3>
+        <div id="adminRequestsList"></div>
+      </div>
+
+      <!-- الوصفات الدائمة (3 أشهر - أولوية - 65% وحجز مسبق - موافقة المدير حصراً) -->
+      <div class="card">
+        <h3>🩺 أصحاب الوصفات الدائمة (3 أشهر) وتوزيع 65%</h3>
+        <p style="font-size:0.8rem;color:var(--muted);">رتّب المستفيدين من الأحق إلى الباقي؛ تُحجز حصتهم (65%) مسبقاً وتُعتمد <b>بموافقة المدير حصراً</b> قبل الإبلاغ.</p>
+        <div id="chronicList"></div>
+        <div id="chronicAdminControls">
+          <hr style="border:0;border-top:1px solid var(--border);margin:10px 0;">
+          <label>إضافة مستفيد لوصفة دائمة (3 أشهر):</label>
+          <input type="text" id="newChronicName" placeholder="اسم المستفيد">
+          <input type="text" id="newChronicMed" placeholder="الدواء المزمن المطلوب">
+          <button class="btn btn-primary btn-sm" onclick="addChronicPatient()">+ إضافة ومنح وصفة 3 أشهر</button>
+        </div>
+      </div>
+
+      <!-- إعدادات الرمز المالي و QR والشفافية (للمدير حصراً) -->
+      <div id="adminFinanceCard" class="card hidden">
+        <h3>💳 إدارة رمز التبرع المالي و QR وسجل الشفافية (المدير حصراً)</h3>
+        <label>الرمز أو المعرّف المالي:</label>
+        <input type="text" id="editFinanceCode">
+        <label>تعليمات التحويل:</label>
+        <input type="text" id="editFinanceNote">
+        <label>رفع صورة QR للتبرع المالي:</label>
+        <input type="file" accept="image/*" onchange="uploadFinanceQr(event)">
+        <button class="btn btn-primary btn-sm" onclick="saveFinanceSettings()">حفظ بيانات التبرع المالي</button>
+
+        <hr style="border:0;border-top:1px solid var(--border);margin:10px 0;">
+        <label>إضافة مبلغ وارد لسجل الشفافية العام:</label>
+        <input type="text" id="newFundAmount" placeholder="مثال: 250,000 ل.س - فاعل خير">
+        <button class="btn btn-success btn-sm" onclick="addTransparencyEntry()">+ نشر في سجل الشفافية</button>
+      </div>
+
+      <!-- إدارة الرموز السرية وإلغاء العضويات (للمدير) -->
+      <div id="adminSecurityCard" class="card hidden">
+        <h3>🔐 إدارة الرموز السرية وإلغاء العضويات</h3>
+        <label>رمز المدير العام:</label>
+        <div class="pin-wrap"><input type="password" id="pinAdmin"><button type="button" class="eye-btn" onclick="togglePin('pinAdmin')">👁️</button></div>
+        <label>رمز المشرف:</label>
+        <div class="pin-wrap"><input type="password" id="pinSup"><button type="button" class="eye-btn" onclick="togglePin('pinSup')">👁️</button></div>
+        <label>رمز المساعد:</label>
+        <div class="pin-wrap"><input type="password" id="pinAsst"><button type="button" class="eye-btn" onclick="togglePin('pinAsst')">👁️</button></div>
+        <label>رمز الصيدليات:</label>
+        <div class="pin-wrap"><input type="password" id="pinPharm"><button type="button" class="eye-btn" onclick="togglePin('pinPharm')">👁️</button></div>
+        <button class="btn btn-primary btn-sm" onclick="savePins()">حفظ الرموز السرية</button>
+
+        <hr style="border:0;border-top:1px solid var(--border);margin:10px 0;">
+        <h4>🚫 إلغاء أو تفعيل عضوية ضمن التطبيق</h4>
+        <div id="membersList"></div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<!-- شريط التنقل السفلي -->
+<nav id="bottomNav" class="nav-bar hidden">
+  <button class="nav-item active" onclick="switchTab('pharmacies', this)">🏥<span>الصيدليات</span></button>
+  <button class="nav-item" onclick="switchTab('charity', this)">💊<span>الصندوق</span></button>
+  <button class="nav-item" onclick="switchTab('donate', this)">💰<span>التبرع</span></button>
+  <button id="navChatBtn" class="nav-item hidden" onclick="switchTab('chat', this)">💬<span>المراسلة</span></button>
+  <button id="navAdminBtn" class="nav-item hidden" onclick="switchTab('admin', this)">⚙️<span>الإدارة</span></button>
+        </nav>
+        </div>
           
