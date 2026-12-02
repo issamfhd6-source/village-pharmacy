@@ -443,4 +443,361 @@
   <button id="navAdminBtn" class="nav-item hidden" onclick="switchTab('admin', this)">⚙️<span>الإدارة</span></button>
         </nav>
         </div>
-          
+  <!-- ==================== المقطع 4 (القسم الأول / 2): التخزين، الدخول، الصيدليات، الصندوق والتبرع ==================== -->
+<script>
+const memStore = {};
+function getStore(k, def) {
+  try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; }
+  catch(e) { return memStore[k] ? JSON.parse(memStore[k]) : def; }
+}
+function setStore(k, val) {
+  const s = JSON.stringify(val);
+  memStore[k] = s;
+  try { localStorage.setItem(k, s); } catch(e) {}
+}
+
+function nowTimeStr() {
+  const d = new Date();
+  const h = String(d.getHours()).padStart(2, '0');
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return h + ':' + m;
+}
+
+function nowDateTimeStr() {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return yyyy + '-' + mm + '-' + dd + ' | ' + hh + ':' + mi + ':' + ss;
+}
+
+function recordAction(actionText) {
+  if (!state.activityLogs) state.activityLogs = [];
+  const actor = session && session.role ? session.role : 'زائر';
+  state.activityLogs.unshift({
+    id: 'act' + Date.now() + Math.random().toString(36).slice(2, 6),
+    actor,
+    action: actionText,
+    timestamp: nowDateTimeStr()
+  });
+  if (state.activityLogs.length > 150) state.activityLogs.length = 150;
+}
+
+let state = getStore('village_app_v1', {
+  pins: { admin: '1234', supervisor: '1111', assistant: '0000', pharmacy: '2200' },
+  pharmacies: [
+    { id: 'p1', name: 'صيدلية الشفاء', location: 'ساحة القرية - بجانب المسجد الكبير', phone: '0933111222', work: 'مفتوحة الآن', duty: 'yes', updatedAt: '2026-11-23 | 08:00:00' },
+    { id: 'p2', name: 'صيدلية الرحمة', location: 'الشارع العام - مقابل المركز الصحي', phone: '0944333444', work: 'مفتوحة الآن', duty: 'no', updatedAt: '2026-11-23 | 08:00:00' }
+  ],
+  medicines: [
+    { id: 'm1', name: 'أوجمنتين 1000 ملغ', qty: 10, exp: '2027-08', place: 'في متناول إدارة الصندوق', status: 'approved', createdAt: '2026-11-23 | 08:00:00' },
+    { id: 'm2', name: 'كونكور 5 ملغ (ضغط)', qty: 6, exp: '2027-05', place: 'صيدلية الشفاء المتخصصة', status: 'approved', createdAt: '2026-11-23 | 08:00:00' }
+  ],
+  requests: [],
+  chronic: [
+    { id: 'c1', name: 'أبو أحمد (حالة مزمنة)', med: 'كونكور 5 ملغ', months: 3, preBooked: true, approvedByAdmin: false, createdAt: '2026-11-23 | 08:00:00', updatedAt: '2026-11-23 | 08:00:00' }
+  ],
+  finance: {
+    code: 'SY-CHARITY-9941',
+    note: 'يرجى ذكر عبارة (صندوق الدواء الخيري) عند التحويل',
+    qr: '',
+    updatedAt: '2026-11-23 | 08:00:00',
+    logs: [
+      { id: 'f1', text: '500,000 ل.س - تبرع من أحد أبناء القرية', date: '2026-11-20', timestamp: '2026-11-20 | 14:30:00' }
+    ]
+  },
+  chats: { p1: [], p2: [] },
+  members: [
+    { id: 'u1', name: 'حساب المشرف العام', role: 'supervisor', active: true, updatedAt: '2026-11-23 | 08:00:00' },
+    { id: 'u2', name: 'حساب المساعد', role: 'assistant', active: true, updatedAt: '2026-11-23 | 08:00:00' },
+    { id: 'u3', name: 'صيدلية الشفاء', role: 'pharmacy', active: true, updatedAt: '2026-11-23 | 08:00:00' },
+    { id: 'u4', name: 'صيدلية الرحمة', role: 'pharmacy', active: true, updatedAt: '2026-11-23 | 08:00:00' }
+  ],
+  activityLogs: [
+    { id: 'act-init', actor: 'النظام', action: 'تهيئة التطبيق الأولية', timestamp: '2026-11-23 | 08:00:00' }
+  ]
+});
+
+if (!state.activityLogs) state.activityLogs = [];
+
+let session = { role: null, pharmId: null, isDirectFromAdmin: false };
+
+function saveState() { setStore('village_app_v1', state); }
+
+function onLoginRoleChange() {
+  const roleVal = document.getElementById('loginRoleSelect').value;
+  const wrap = document.getElementById('pharmacySelectWrap');
+  if (roleVal === 'pharmacy') {
+    wrap.classList.remove('hidden');
+    fillPharmSelect('loginPharmacyId');
+  } else {
+    wrap.classList.add('hidden');
+  }
+}
+
+function fillPharmSelect(elId) {
+  const sel = document.getElementById(elId);
+  sel.innerHTML = state.pharmacies.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+}
+
+function togglePin(id) {
+  const inp = document.getElementById(id);
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+function enterPublicRole(role) {
+  session = { role, pharmId: null, isDirectFromAdmin: false };
+  recordAction('دخول عام بصفة: ' + (role === 'guest' ? 'ضيف' : 'مريض'));
+  saveState();
+  openApp();
+}
+
+function quickAdminLogin() {
+  session = { role: 'admin', pharmId: null, isDirectFromAdmin: false };
+  recordAction('دخول سريع كمدير عام');
+  saveState();
+  openApp();
+}
+
+function attemptStaffLogin() {
+  const role = document.getElementById('loginRoleSelect').value;
+  const pin = document.getElementById('loginPinInput').value.trim();
+  const err = document.getElementById('loginError');
+  err.classList.add('hidden');
+
+  const member = state.members.find(m => m.role === role);
+  if (member && !member.active) {
+    err.textContent = '⚠️ تم إلغاء عضوية هذا الحساب من قِبل المدير.';
+    err.classList.remove('hidden');
+    return;
+  }
+
+  if (pin !== state.pins[role]) {
+    err.textContent = '❌ الرمز السري غير صحيح. جرب الرموز الافتراضية الموضحة بالأسفل.';
+    err.classList.remove('hidden');
+    return;
+  }
+
+  const pharmId = role === 'pharmacy' ? document.getElementById('loginPharmacyId').value : null;
+  session = { role, pharmId, isDirectFromAdmin: false };
+  recordAction('تسجيل دخول إداري/صيدلية: ' + role + (pharmId ? ' (' + pharmId + ')' : ''));
+  saveState();
+  document.getElementById('loginPinInput').value = '';
+  openApp();
+}
+
+function directEnter(role, pharmId = null) {
+  session = { role, pharmId, isDirectFromAdmin: true };
+  recordAction('تبديل مباشر من المدير إلى: ' + role + (pharmId ? ' (' + pharmId + ')' : ''));
+  saveState();
+  openApp();
+}
+
+function returnToAdmin() {
+  session = { role: 'admin', pharmId: null, isDirectFromAdmin: false };
+  recordAction('عودة إلى حساب المدير العام');
+  saveState();
+  openApp();
+}
+
+function logout() {
+  if (session && session.role) {
+    recordAction('تسجيل خروج من صفة: ' + session.role);
+    saveState();
+  }
+  session = { role: null, pharmId: null, isDirectFromAdmin: false };
+  document.getElementById('gateScreen').classList.remove('hidden');
+  document.getElementById('appMain').classList.add('hidden');
+  document.getElementById('bottomNav').classList.add('hidden');
+  document.getElementById('roleBadge').textContent = 'بوابة الدخول';
+}
+
+function openApp() {
+  document.getElementById('gateScreen').classList.add('hidden');
+  document.getElementById('appMain').classList.remove('hidden');
+  document.getElementById('bottomNav').classList.remove('hidden');
+
+  const titles = {
+    guest: '👤 ضيف (تصفح وتبرع مادي)',
+    patient: '💊 مريض (تبرع وطلب دواء)',
+    admin: '👑 المدير العام',
+    supervisor: '🛡️ المشرف',
+    assistant: '🤝 المساعد',
+    pharmacy: '🏥 الصيدلية المتعاونة'
+  };
+  document.getElementById('roleBadge').textContent = titles[session.role];
+  document.getElementById('currentRoleTitle').textContent = titles[session.role];
+
+  document.getElementById('supervisorNote').classList.toggle('hidden', session.role !== 'supervisor');
+  document.getElementById('backToAdminBtn').classList.toggle('hidden', !session.isDirectFromAdmin);
+
+  document.getElementById('pharmacyControlCard').classList.toggle('hidden', !['admin', 'pharmacy'].includes(session.role));
+  document.getElementById('patientRequestCard').classList.toggle('hidden', session.role !== 'patient');
+  document.getElementById('drugDonateCard').classList.toggle('hidden', session.role !== 'patient');
+
+  const canChat = ['admin', 'pharmacy'].includes(session.role);
+  document.getElementById('navChatBtn').classList.toggle('hidden', !canChat);
+
+  const isStaff = ['admin', 'supervisor', 'assistant'].includes(session.role);
+  document.getElementById('navAdminBtn').classList.toggle('hidden', !isStaff);
+
+  const isAdmin = session.role === 'admin';
+  const isSupervisor = session.role === 'supervisor';
+  document.getElementById('directSwitchCard').classList.toggle('hidden', !isAdmin);
+  document.getElementById('supervisorRestrictionBanner').classList.toggle('hidden', !isSupervisor);
+  document.getElementById('chronicAdminControls').classList.toggle('hidden', !isAdmin);
+  document.getElementById('adminFinanceCard').classList.toggle('hidden', !isAdmin);
+  document.getElementById('adminSecurityCard').classList.toggle('hidden', !isAdmin);
+
+  renderAll();
+  switchTab('pharmacies', document.querySelector('.nav-item'));
+}
+
+function switchTab(tabName, btnEl) {
+  document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+  document.getElementById('tab-' + tabName).classList.remove('hidden');
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+}
+
+function renderAll() {
+  renderPharmacies();
+  renderMedicines();
+  renderFinance();
+  renderAdmin();
+  if (['admin', 'pharmacy'].includes(session.role)) {
+    fillPharmSelect('chatPharmSelect');
+    if (session.pharmId) document.getElementById('chatPharmSelect').value = session.pharmId;
+    renderChat();
+  }
+}
+
+function renderPharmacies() {
+  const list = document.getElementById('pharmaciesList');
+  list.innerHTML = state.pharmacies.map(p => `
+    <div class="item-row">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>${p.name}</strong>
+        ${p.duty === 'yes' ? '<span class="tag tag-amber">⭐ مناوبة اليوم</span>' : '<span class="tag tag-blue">دوام عادي</span>'}
+      </div>
+      <div style="font-size:0.82rem;color:var(--muted);margin:4px 0;">📍 ${p.location}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+        <span class="tag ${p.work.includes('مفتوحة') ? 'tag-green' : 'tag-red'}">${p.work}</span>
+        <a href="tel:${p.phone}" class="btn btn-outline btn-sm" style="text-decoration:none;">📞 اتصال (${p.phone})</a>
+      </div>
+      ${p.updatedAt ? `<div class="ts-chip">🕒 آخر تحديث: ${p.updatedAt}</div>` : ''}
+    </div>
+  `).join('');
+
+  if (['admin', 'pharmacy'].includes(session.role)) {
+    fillPharmSelect('managePharmSelect');
+    if (session.pharmId) document.getElementById('managePharmSelect').value = session.pharmId;
+    loadPharmForm();
+  }
+}
+
+function loadPharmForm() {
+  const id = document.getElementById('managePharmSelect').value;
+  const p = state.pharmacies.find(x => x.id === id);
+  if (p) {
+    document.getElementById('pharmWorkStatus').value = p.work;
+    document.getElementById('pharmDutyStatus').value = p.duty;
+  }
+}
+
+function savePharmacyStatus() {
+  const id = document.getElementById('managePharmSelect').value;
+  const p = state.pharmacies.find(x => x.id === id);
+  if (p) {
+    const ts = nowDateTimeStr();
+    p.work = document.getElementById('pharmWorkStatus').value;
+    p.duty = document.getElementById('pharmDutyStatus').value;
+    p.updatedAt = ts;
+    recordAction('تحديث حالة الصيدلية (' + p.name + '): ' + p.work + ' / مناوبة: ' + (p.duty === 'yes' ? 'نعم' : 'لا'));
+    saveState();
+    renderPharmacies();
+    renderAdmin();
+    alert('✅ تم تحديث حالة الصيدلية بنجاح (' + ts + ')');
+  }
+}
+
+function renderMedicines() {
+  const q = (document.getElementById('medSearch').value || '').trim();
+  const approved = state.medicines.filter(m => m.status === 'approved' && m.name.includes(q));
+  const list = document.getElementById('medicinesList');
+  list.innerHTML = approved.length ? approved.map(m => {
+    const chronicShare = Math.round(m.qty * 0.65);
+    const publicShare = m.qty - chronicShare;
+    return `
+      <div class="item-row">
+        <div style="display:flex;justify-content:space-between;">
+          <strong>${m.name}</strong>
+          <span class="tag tag-green">الكمية: ${m.qty}</span>
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted);margin:4px 0;">
+          📍 ${m.place} | الصلاحية: ${m.exp || 'سارية'}
+        </div>
+        <div style="font-size:0.78rem;color:var(--primary-dark);">
+          حصة الوصفات الدائمة (65%): <b>${chronicShare}</b> | المتاح للبقية (35%): <b>${publicShare}</b>
+        </div>
+        ${m.createdAt ? `<div class="ts-chip">🕒 تاريخ الإضافة: ${m.createdAt}</div>` : ''}
+      </div>
+    `;
+  }).join('') : '<p style="color:var(--muted);font-size:0.85rem;">لا توجد أدوية مطابقة حالياً.</p>';
+
+  const reqSel = document.getElementById('reqMedSelect');
+  reqSel.innerHTML = approved.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+}
+
+function submitMedRequest() {
+  const medId = document.getElementById('reqMedSelect').value;
+  const name = document.getElementById('reqName').value.trim();
+  const phone = document.getElementById('reqPhone').value.trim();
+  const proof = document.getElementById('reqProofType').value;
+  const note = document.getElementById('reqNote').value.trim();
+
+  if (!name || !/^09\d{8}$/.test(phone)) {
+    alert('⚠️ يرجى إدخال اسم المستلم نصاً ورقم هاتف محلي صحيح (10 أرقام يبدأ بـ 09 بدون رمز البلد).');
+    return;
+  }
+  const med = state.medicines.find(m => m.id === medId);
+  const ts = nowDateTimeStr();
+  state.requests.push({
+    id: 'r' + Date.now(),
+    medName: med ? med.name : 'دواء',
+    name,
+    phone,
+    proof,
+    note,
+    status: 'بانتظار المراجعة',
+    createdAt: ts,
+    updatedAt: ts
+  });
+  recordAction('إرسال طلب دواء (' + (med ? med.name : 'دواء') + ') للمستلم: ' + name);
+  saveState();
+  document.getElementById('reqName').value = '';
+  document.getElementById('reqPhone').value = '';
+  document.getElementById('reqNote').value = '';
+  alert('✅ تم إرسال طلبك بنجاح للمراجعة (' + ts + ').');
+}
+
+function submitDrugDonation() {
+  const name = document.getElementById('donMedName').value.trim();
+  const qty = parseInt(document.getElementById('donMedQty').value) || 1;
+  const exp = document.getElementById('donMedExp').value;
+  const place = document.getElementById('donMedPlace').value;
+  if (!name) { alert('يرجى إدخال اسم الدواء.'); return; }
+
+  const ts = nowDateTimeStr();
+  state.medicines.push({ id: 'm' + Date.now(), name, qty, exp, place, status: 'pending', createdAt: ts });
+  recordAction('تبرع بدواء فائض: ' + name + ' (الكمية: ' + qty + ')');
+  saveState();
+  document.getElementById('donMedName').value = '';
+  const box = document.getElementById('donorThanksBox');
+  box.innerHTML = '💚 <b>جزاك الله خيراً وبارك فيك وفيما قدّمت.</b><br>مساهمتك قد تكون سبباً في تخفيف ألم أو سدّ حاجة مريض في قريتنا بأمسّ الحاجة إليه. نسأل الله أن يجعل ما قدّمت في ميزان حسناتك.<br><small>🕒 وقت التبرع: ' + ts + '</small>';
+  box.classList.remove('hidden');
+}
+  
