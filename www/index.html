@@ -262,3 +262,110 @@ body.dark .wa-msg.out { color: #e9edef; }
         <button class="btn btn-primary" onclick="submitMedRequest()">إرسال الطلب</button>
       </div>
     </div>
+<div id="tab-donate" class="tab-section hidden">
+  <div id="drugDonateCard" class="card">
+    <h2>🎁 تبرع بدواء فائض</h2>
+    <label>اسم الدواء والتركيز:</label>
+    <input id="donName" placeholder="مثال: أوجمنتين 1000 ملغ">
+    <label>الكمية:</label>
+    <input id="donQty" type="number" min="1" value="1">
+    <label>تاريخ انتهاء الصلاحية:</label>
+    <input id="donExp" type="month">
+    <label>مكان التسليم:</label>
+    <select id="donPlace">
+      <option>في متناول إدارة الصندوق</option>
+    </select>
+    <button class="btn btn-success" onclick="submitDrugDonation()">إرسال التبرع</button>
+  </div>
+  <div class="card">
+    <h2>💰 التبرع المالي</h2>
+    <p style="font-size:0.84rem;color:var(--muted);">الدعم المالي لتأمين أدوية غير متوفرة.</p>
+    <div class="qr-box">
+      <div style="font-size:0.8rem;color:var(--muted);">امسح الرمز أو انسخه للتبرع:</div>
+      <canvas id="qrcanvas" class="hidden"></canvas>
+      <div id="qrFallback" style="font-size:1.1rem;font-weight:800;color:var(--primary-dark);margin:8px 0;word-break:break-all;"></div>
+      <div id="financeNote" style="font-size:0.8rem;color:var(--muted);margin-bottom:8px;"></div>
+      <button class="btn btn-outline btn-sm" onclick="copyFinance()">📋 نسخ رمز التبرع</button>
+    </div>
+    <h3>📊 سجل الشفافية</h3>
+    <div id="transparencyList"></div>
+  </div>
+</div>
+
+<div id="tab-chat" class="tab-section hidden">
+  <div class="wa-shell">
+    <div class="wa-topbar">
+      <div class="wa-peer">
+        <div class="wa-avatar">💬</div>
+        <div>
+          <div id="waPeerTitle" class="wa-peer-name">محادثة</div>
+          <div class="wa-peer-sub">محادثة محلية — لا تضع معلومات حساسة</div>
+        </div>
+      </div>
+    </div>
+    <div style="padding:10px;background:var(--bg);border-bottom:1px solid var(--border);">
+      <label style="font-size:0.75rem;">اختر الطرف الآخر:</label>
+      <select id="chatPeerSelect" onchange="renderChat()" style="margin:0;"></select>
+    </div>
+    <div id="chatMessages" class="wa-body"></div>
+    <div class="wa-inputbar">
+      <input type="text" id="chatInput" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter') sendChatMsg()">
+      <button class="wa-send-btn" onclick="sendChatMsg()">➤</button>
+    </div>
+  </div>
+</div>
+
+<div id="tab-admin" class="tab-section hidden">
+  <div class="stats-grid" id="statsGrid"></div>
+
+  <div class="card">
+    <h3>⏳ الطلبات والتبرعات المعلقة</h3>
+    <div id="adminRequestsList"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-header">
+      <h3 style="margin:0;">🩺 الوصفات الدائمة</h3>
+      <button id="addChronicBtn" class="btn btn-primary btn-sm hidden" onclick="openChronicForm()">+ إضافة</button>
+    </div>
+    <div id="chronicList"></div>
+  </div>
+
+  <div id="adminUsersCard" class="card hidden">
+    <div class="section-header">
+      <h3 style="margin:0;">👥 المستخدمون والصلاحيات</h3>
+      <button class="btn btn-primary btn-sm" onclick="openUserForm()">+ إضافة</button>
+    </div>
+    <div id="usersList"></div>
+  </div>
+
+  <div id="adminFinanceCard" class="card hidden">
+    <h3>💳 إدارة التبرع المالي</h3>
+    <label>رمز/معرّف التبرع:</label>
+    <input id="editFinanceCode">
+    <label>تعليمات التحويل:</label>
+    <input id="editFinanceNote">
+    <button class="btn btn-primary btn-sm" onclick="saveFinance()">حفظ</button>
+    <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
+    <label>إضافة سجل شفافية:</label>
+    <input id="newFundEntry" placeholder="مثال: 250,000 ل.س - فاعل خير">
+    <button class="btn btn-success btn-sm" onclick="addTransparency()">+ نشر</button>
+    <div id="financeLogsAdmin" style="margin-top:10px;"></div>
+  </div>
+
+  <div id="adminBackupCard" class="card hidden">
+    <h3>💾 النسخ الاحتياطي</h3>
+    <p style="font-size:0.82rem;color:var(--muted);">احفظ نسخة من بياناتك دورياً لتجنب فقدانها.</p>
+    <button class="btn btn-success" onclick="exportBackup()">📤 تصدير نسخة احتياطية</button>
+    <label class="btn btn-outline btn-block" style="margin-top:6px;">
+      📥 استيراد نسخة
+      <input type="file" accept=".json,application/json" onchange="importBackup(event)" style="display:none;">
+    </label>
+  </div>
+
+  <div class="card">
+    <h3>🕒 سجل النشاطات</h3>
+    <div id="activityLogList" style="max-height:250px;overflow-y:auto;"></div>
+  </div>
+        </div>
+        
